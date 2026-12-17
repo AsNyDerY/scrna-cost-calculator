@@ -81,7 +81,14 @@
             <label for="cellsInput" class="font-medium text-[var(--muted-foreground)]">Target Recovered Cells</label>
             <span id="cellsDisplay" class="font-mono font-semibold tabular-nums">40,000 cells</span>
           </div>
-          <input id="cellsSlider" type="range" min="1000" max="1500000" step="1000" value="40000" class="w-full" />
+          <input id="cellsSlider" type="range" min="0" max="1000" step="1" value="413" class="w-full" />
+          <div class="flex justify-between text-xs text-[var(--muted-foreground)] font-mono tabular-nums">
+            <span>500</span>
+            <span>7k</span>
+            <span>100k</span>
+            <span>700k</span>
+            <span>5M</span>
+          </div>
           <div class="flex items-center gap-2">
             <input id="cellsInput" type="number" min="500" max="5000000" step="500" value="40000"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono tabular-nums focus:outline-none focus:border-[var(--primary)]" />
@@ -1469,6 +1476,30 @@
       } catch (_) {}
     });
 
+    const LOG_MIN = Math.log10(500);
+    const LOG_MID = Math.log10(100000);
+    const LOG_MAX = Math.log10(5000000);
+
+    function sliderToCells(pos) {
+      const p = Math.max(0, Math.min(1000, Number(pos)));
+      const logVal = p <= 500
+        ? LOG_MIN + (p / 500) * (LOG_MID - LOG_MIN)
+        : LOG_MID + ((p - 500) / 500) * (LOG_MAX - LOG_MID);
+      const raw = Math.pow(10, logVal);
+      if (raw < 5000) return Math.max(500, Math.round(raw / 500) * 500);
+      if (raw < 20000) return Math.round(raw / 1000) * 1000;
+      if (raw < 100000) return Math.round(raw / 5000) * 5000;
+      if (raw < 1000000) return Math.round(raw / 25000) * 25000;
+      return Math.min(5000000, Math.round(raw / 100000) * 100000);
+    }
+
+    function cellsToSlider(cells) {
+      const c = Math.max(500, Math.min(5000000, Number(cells) || 500));
+      const lc = Math.log10(c);
+      if (c <= 100000) return Math.round(500 * (lc - LOG_MIN) / (LOG_MID - LOG_MIN));
+      return Math.round(500 + 500 * (lc - LOG_MID) / (LOG_MAX - LOG_MID));
+    }
+
     // Read URL params if present (with whitelist validation)
     (function loadParams() {
       const q = new URLSearchParams(window.location.search);
@@ -1487,7 +1518,7 @@
       if (q.has("split")) state.allowSampleSplitting = q.get("split") === "1";
 
       document.getElementById("cellsInput").value = state.cells;
-      document.getElementById("cellsSlider").value = Math.min(1500000, state.cells);
+      document.getElementById("cellsSlider").value = cellsToSlider(state.cells);
       document.getElementById("samplesInput").value = state.samples;
       document.getElementById("samplesSlider").value = Math.min(96, state.samples);
       document.getElementById("readsSlider").value = state.readsPerCell;
@@ -1507,15 +1538,17 @@
     const samplesSlider = document.getElementById("samplesSlider");
     const samplesInput = document.getElementById("samplesInput");
 
+    cellsSlider.value = cellsToSlider(state.cells);
+
     cellsSlider.addEventListener("input", (e) => {
-      state.cells = Number(e.target.value);
+      state.cells = sliderToCells(e.target.value);
       cellsInput.value = state.cells;
       render();
     });
     cellsInput.addEventListener("input", (e) => {
       const val = Math.max(500, Math.min(5000000, Number(e.target.value) || 500));
       state.cells = val;
-      cellsSlider.value = Math.min(1500000, val);
+      cellsSlider.value = cellsToSlider(val);
       render();
     });
     samplesSlider.addEventListener("input", (e) => {
@@ -1550,7 +1583,7 @@
         state.cells = c;
         state.samples = s;
         cellsInput.value = c;
-        cellsSlider.value = Math.min(1500000, c);
+        cellsSlider.value = cellsToSlider(c);
         samplesInput.value = s;
         samplesSlider.value = Math.min(96, s);
         render();
