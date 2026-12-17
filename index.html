@@ -53,7 +53,7 @@
         <div class="flex items-center gap-2 text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">
           <span>scRNA-seq Planner</span>
           <span>•</span>
-          <span>V2 (9 Providers / 18 Products)</span>
+          <span>V2 (9 Providers / 19 Products)</span>
         </div>
         <h1 class="text-xl sm:text-2xl font-semibold tracking-tight mt-1">Single-Cell Cost & Turnaround Calculator</h1>
         <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1">
@@ -201,7 +201,7 @@
     <div class="flex items-center gap-2 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap text-xs">
       <button data-tab="recommendations" class="tab-btn px-3 py-2 font-medium border-b-2 border-[var(--primary)] text-[var(--foreground)]">Product Options &amp; Costs</button>
       <button data-tab="timeline" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Prep &amp; Time-to-Results</button>
-      <button data-tab="catalog" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Full Provider Catalog (18 SKUs)</button>
+      <button data-tab="catalog" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Full Provider Catalog (19 SKUs)</button>
     </div>
 
     <!-- Tab 1: Product Recommendations & Cost Chart -->
@@ -748,6 +748,7 @@
         unitLabel: "chip",
         recoveryRate: 0.40,
         doubletModel: { type: "optical", baseRate: 0.8 },
+        extraReadsPerCell: { "5p_vdj": 5000 },
         pricing: {
           internal_core: { setupFee: 350, firstUnitCost: 1450, addlUnitCost: 1450, packSize: 1, note: "Chip ($750–$900) + SMART reagents + core fee" },
           external_core: { setupFee: 500, firstUnitCost: 2200, addlUnitCost: 2200, packSize: 1, note: "External core ICELL8 full-length run" },
@@ -872,26 +873,27 @@
 
     function computeUnits(p, cells, samples, allowSplit) {
       const cellsPerSample = cells / samples;
-      if (p.maxSamplesPerUnit === 1) {
+      if (p.maxSamplesPerUnit === 1 || (!allowSplit && cellsPerSample > p.maxCellsPerUnit)) {
         const unitsPerSample = Math.ceil(cellsPerSample / p.maxCellsPerUnit);
         return {
           units: samples * unitsPerSample,
           configNote: unitsPerSample > 1 ? `${unitsPerSample} ${p.unitLabel}s/sample` : `1 sample/${p.unitLabel}`
         };
       }
-      if (allowSplit || cellsPerSample > p.maxCellsPerUnit) {
+      if (allowSplit && cellsPerSample > p.maxCellsPerUnit) {
         const units = Math.max(Math.ceil(cells / p.maxCellsPerUnit), Math.ceil(samples / p.maxSamplesPerUnit));
         return {
           units,
-          configNote: cellsPerSample > p.maxCellsPerUnit ? `Split across ${units} ${p.unitLabel}s` : `Pooled across ${units} ${p.unitLabel}s`
+          configNote: `Split/pooled across ${units} ${p.unitLabel}s`
         };
       }
       const maxWholeByCells = Math.floor(p.maxCellsPerUnit / cellsPerSample);
       const samplesPerUnit = Math.min(p.maxSamplesPerUnit, Math.max(1, maxWholeByCells));
       const units = Math.ceil(samples / samplesPerUnit);
+      const actualSamplesPerUnit = (samples / units).toFixed(1).replace(/\.0$/, "");
       return {
         units,
-        configNote: `${samplesPerUnit} sample${samplesPerUnit > 1 ? "s" : ""}/${p.unitLabel}`
+        configNote: `${actualSamplesPerUnit} sample${samples / units > 1 ? "s" : ""}/${p.unitLabel}`
       };
     }
 
@@ -944,17 +946,13 @@
       const inputCellsTotal = Math.ceil(cells / p.recoveryRate);
       const inputCellsPerSample = Math.ceil(cellsPerSample / p.recoveryRate);
 
-      // Dynamic doublet rate
+      // Dynamic doublet rate (bounded <= 95%, using actual samples per unit)
       let estDoubletPct = 3.0;
       if (p.doubletModel.type === "linear_per_1k") {
-        estDoubletPct = (avgCellsPerUnit / 1000) * p.doubletModel.ratePer1k;
-      } else if (p.doubletModel.type === "ocm_4plex") {
-        // Intra-sample undetectable doublets scale with cells per sub-well; total lane multiplets scale with lane load
-        const subWellsUsed = Math.min(samples, p.maxSamplesPerUnit);
-        estDoubletPct = ((avgCellsPerUnit / subWellsUsed) / 1000) * p.doubletModel.ratePer1k;
-      } else if (p.doubletModel.type === "linear_per_1k_per_sub") {
-        const subWellsUsed = Math.min(samples, p.maxSamplesPerUnit);
-        estDoubletPct = ((avgCellsPerUnit / subWellsUsed) / 1000) * p.doubletModel.ratePer1k;
+        estDoubletPct = Math.min(95, (avgCellsPerUnit / 1000) * p.doubletModel.ratePer1k);
+      } else if (p.doubletModel.type === "ocm_4plex" || p.doubletModel.type === "linear_per_1k_per_sub") {
+        const samplesOnUnit = Math.min(p.maxSamplesPerUnit, Math.max(1, samples / units));
+        estDoubletPct = Math.min(95, ((avgCellsPerUnit / samplesOnUnit) / 1000) * p.doubletModel.ratePer1k);
       } else {
         estDoubletPct = p.doubletModel.baseRate;
       }
@@ -971,9 +969,9 @@
       const wetLabDays = dissocDays + fixationDays + p.prepDays + batchFactor * 0.5;
 
       const seqDays = Math.max(1.0, (seqSpec.runHoursBase + (totalGb / seqSpec.throughputGbPerHr)) / 24.0);
-      const bioDays = p.bioinfoDays + (cells >= 500000 ? 0.75 : 0);
+      const bioDays = includeQcBioinfo ? (p.bioinfoDays + (cells >= 500000 ? 0.75 : 0)) : 0.0;
       const totalDays = queueDays + wetLabDays + seqDays + bioDays;
-      const handsOnTotalHours = p.handsOnHours + (includeDissociation ? 1.5 : 0) + batchFactor * p.prepHoursExtraPerBatch;
+      const handsOnTotalHours = p.handsOnHours + (includeDissociation ? 2.0 : 0) + batchFactor * p.prepHoursExtraPerBatch;
 
       return {
         eligible: true,
@@ -1242,18 +1240,19 @@
       } catch (_) {}
     });
 
-    // Read URL params if present
+    // Read URL params if present (with whitelist validation)
     (function loadParams() {
       const q = new URLSearchParams(window.location.search);
+      const pick = (key, allowed, def) => (q.has(key) && allowed.includes(q.get(key))) ? q.get(key) : def;
       if (q.has("cells")) state.cells = Math.max(500, Math.min(5000000, Number(q.get("cells")) || 40000));
       if (q.has("samples")) state.samples = Math.max(1, Math.min(384, Number(q.get("samples")) || 4));
       if (q.has("reads")) state.readsPerCell = Math.max(10000, Math.min(100000, Number(q.get("reads")) || 25000));
-      if (q.has("mod")) state.assayModality = q.get("mod");
-      if (q.has("sp")) state.species = q.get("sp");
-      if (q.has("pres")) state.sampleState = q.get("pres");
-      if (q.has("tier")) state.pricingTier = q.get("tier");
-      if (q.has("seq")) state.sequencer = q.get("seq");
-      if (q.has("mode")) state.executionMode = q.get("mode");
+      state.assayModality = pick("mod", ["3p_gex", "5p_vdj", "surface_protein", "full_length", "nuclei"], state.assayModality);
+      state.species = pick("sp", ["human_mouse", "non_model"], state.species);
+      state.sampleState = pick("pres", ["either", "fresh", "fixed"], state.sampleState);
+      state.pricingTier = pick("tier", ["internal_core", "external_core", "kit_only"], state.pricingTier);
+      state.sequencer = pick("seq", Object.keys(SEQUENCERS), state.sequencer);
+      state.executionMode = pick("mode", ["inhouse", "core_queue"], state.executionMode);
       if (q.has("dissoc")) state.includeDissociation = q.get("dissoc") === "1";
       if (q.has("qc")) state.includeQcBioinfo = q.get("qc") !== "0";
       if (q.has("split")) state.allowSampleSplitting = q.get("split") === "1";
