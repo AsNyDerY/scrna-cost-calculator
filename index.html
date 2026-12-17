@@ -118,9 +118,10 @@
           </div>
           <input id="readsSlider" type="range" min="10000" max="100000" step="5000" value="25000" class="w-full" />
           <div class="flex justify-between text-xs text-[var(--muted-foreground)] font-mono tabular-nums">
-            <span>Base reads: <strong id="totalReadsDisplay" class="text-[var(--foreground)]">1.00B</strong></span>
-            <span>~<span id="totalGbDisplay">150</span> Gb</span>
+            <span>Base: <strong id="totalReadsDisplay" class="text-[var(--foreground)]">1.00B</strong> (~<span id="totalGbDisplay">150</span> Gb)</span>
+            <button id="depthStatsBtn" type="button" class="underline text-[var(--primary)] hover:opacity-80 font-sans">Depth stats →</button>
           </div>
+          <div id="depthQuickReadout" class="text-xs text-[var(--muted-foreground)] truncate"></div>
         </div>
 
         <!-- Modality & Species -->
@@ -251,6 +252,34 @@
 
     <!-- Tab 4: Assumptions & Step-by-Step Workflow Breakdown -->
     <section id="tab-assumptions" class="hidden space-y-4">
+      <div id="depthExplorerCard" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">Base GEX Depth: Sequencing Saturation &amp; Information Gain</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">How changing reads/cell affects UMI saturation, gene sensitivity, statistical confidence, and sequencing spend.</p>
+          </div>
+          <span id="depthTierBadge" class="px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--border)]"></span>
+        </div>
+        <div id="depthKpis" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <div id="depthSvgWrap" class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 overflow-x-auto"></div>
+          <div class="overflow-x-auto border border-[var(--border)] rounded-lg">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-[var(--border)] text-[var(--muted-foreground)] bg-[var(--background)]">
+                <tr>
+                  <th class="py-2 px-2.5 font-medium">Reads / Cell</th>
+                  <th class="py-2 px-2.5 font-medium">Primary Sat.</th>
+                  <th class="py-2 px-2.5 font-medium">High-RNA Sat.</th>
+                  <th class="py-2 px-2.5 font-medium text-right">Seq Cost</th>
+                  <th class="py-2 px-2.5 font-medium">What You Gain</th>
+                </tr>
+              </thead>
+              <tbody id="depthTableBody" class="divide-y divide-[var(--border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
           <h2 class="text-sm font-semibold">Cost Model Assumptions (Live for Current Inputs)</h2>
@@ -1092,6 +1121,16 @@
       document.getElementById("totalReadsDisplay").textContent = totalReadsLabel;
       document.getElementById("totalGbDisplay").textContent = Math.round((totalReads / 1e6) * 0.15).toLocaleString("en-US");
 
+      const satPrimary = (state.readsPerCell / (state.readsPerCell + 25000)) * 100;
+      const depthGoal = state.readsPerCell < 20000
+        ? "Shallow clustering / screening"
+        : state.readsPerCell < 35000
+          ? "Standard clustering (10x min 20k)"
+          : state.readsPerCell < 65000
+            ? "Deep DEG & low-abundance TFs"
+            : "Near-saturation / high-RNA lines";
+      document.getElementById("depthQuickReadout").textContent = `~${Math.round(satPrimary)}% primary-cell sat. • ${depthGoal}`;
+
       const results = PRODUCTS.map(evaluateProduct);
       const eligible = results.filter(r => r.eligible).sort((a, b) => a.totalCost - b.totalCost);
       const ineligible = results.filter(r => !r.eligible);
@@ -1347,6 +1386,96 @@
       const seqSpec = SEQUENCERS[state.sequencer];
       const totalReadsM = (state.cells * state.readsPerCell) / 1_000_000;
       const totalGb = totalReadsM * 0.15;
+
+      // Depth & Saturation Explorer
+      const rNow = state.readsPerCell;
+      const satPrim = (rNow / (rNow + 25000)) * 100;
+      const satHigh = (rNow / (rNow + 45000)) * 100;
+      const marginalNext10k = (((rNow + 10000) / (rNow + 35000)) - (rNow / (rNow + 25000))) * 100;
+      const tierLabel = rNow < 20000
+        ? "Shallow Screening (<20k)"
+        : rNow <= 30000
+          ? "Standard Clustering (20k–30k)"
+          : rNow <= 60000
+            ? "Deep Discovery & DEG (35k–60k)"
+            : "Saturation Ceiling (>60k)";
+      document.getElementById("depthTierBadge").textContent = `${fmtNum(rNow)} reads/cell • ${tierLabel}`;
+
+      document.getElementById("depthKpis").innerHTML = `
+        <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">Est. Sequencing Saturation</div>
+          <div class="text-base font-semibold font-mono tabular-nums mt-0.5">${satPrim.toFixed(0)}% <span class="text-xs font-normal text-[var(--muted-foreground)]">primary / ${satHigh.toFixed(0)}% cell line</span></div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Fraction of library UMIs already seen</div>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">Marginal Gain (+10k reads/cell)</div>
+          <div class="text-base font-semibold font-mono tabular-nums mt-0.5">+${marginalNext10k.toFixed(1)}% <span class="text-xs font-normal text-[var(--muted-foreground)]">new UMI complexity</span></div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${marginalNext10k >= 8 ? "High return on extra depth" : marginalNext10k >= 4 ? "Moderate diminishing returns" : "Steep diminishing returns (mostly duplicates)"}</div>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">What Deeper Reads Improve</div>
+          <div class="text-xs mt-1 leading-relaxed">More unique genes/cell, lowly expressed cytokines &amp; TFs, and tighter DEG fold-change confidence—<strong>not</strong> doublet rate or cell viability.</div>
+        </div>
+      `;
+
+      // Interactive SVG Saturation Curve (10k to 100k)
+      const W = 420, H = 175, padL = 38, padR = 14, padT = 14, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const xOf = (r) => padL + ((r - 10000) / 90000) * plotW;
+      const yOf = (pct) => padT + (1 - pct / 100) * plotH;
+      const ptsPrim = [], ptsHigh = [];
+      for (let r = 10000; r <= 100000; r += 5000) {
+        ptsPrim.push(`${xOf(r).toFixed(1)},${yOf((r / (r + 25000)) * 100).toFixed(1)}`);
+        ptsHigh.push(`${xOf(r).toFixed(1)},${yOf((r / (r + 45000)) * 100).toFixed(1)}`);
+      }
+      const cx = xOf(rNow).toFixed(1), cyPrim = yOf(satPrim).toFixed(1), cyHigh = yOf(satHigh).toFixed(1);
+      document.getElementById("depthSvgWrap").innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+          <span class="font-medium">Sequencing Saturation vs. Depth</span>
+          <span class="flex items-center gap-3 text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-0.5" style="background:var(--chart-1)"></span>Primary (PBMC)</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-0.5" style="background:var(--chart-2)"></span>High-RNA (Tumor/Line)</span>
+          </span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto max-w-full">
+          ${[25, 50, 75, 100].map(p => `
+            <line x1="${padL}" y1="${yOf(p)}" x2="${W - padR}" y2="${yOf(p)}" stroke="var(--border)" stroke-dasharray="2,3" />
+            <text x="${padL - 6}" y="${yOf(p) + 4}" text-anchor="end" fill="var(--muted-foreground)" font-size="12">${p}%</text>
+          `).join("")}
+          ${[10, 25, 50, 75, 100].map(k => `
+            <text x="${xOf(k * 1000)}" y="${H - 6}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">${k}k</text>
+          `).join("")}
+          <line x1="${cx}" y1="${padT}" x2="${cx}" y2="${H - padB}" stroke="var(--primary)" stroke-dasharray="3,3" opacity="0.7" />
+          <polyline fill="none" stroke="var(--chart-1)" stroke-width="2.5" points="${ptsPrim.join(" ")}" />
+          <polyline fill="none" stroke="var(--chart-2)" stroke-width="2.5" points="${ptsHigh.join(" ")}" />
+          <circle cx="${cx}" cy="${cyPrim}" r="4.5" fill="var(--chart-1)" stroke="var(--background)" stroke-width="1.5" />
+          <circle cx="${cx}" cy="${cyHigh}" r="4.5" fill="var(--chart-2)" stroke="var(--background)" stroke-width="1.5" />
+        </svg>
+      `;
+
+      const depthTiers = [
+        { r: 10000, gain: "Cheapest; resolves major lineages (T/B/Mono) in large atlases; misses rare genes" },
+        { r: 20000, gain: "10x baseline minimum; reliable cell-type clustering & marker annotation" },
+        { r: 35000, gain: "Balanced sweet spot; sharper subclusters & better TF/cytokine detection" },
+        { r: 50000, gain: "Deep DEG & pathway power; captures ~67% primary-cell library complexity" },
+        { r: 80000, gain: "Useful for high-RNA tumors/cell lines; steep diminishing returns on PBMCs" },
+        { r: 100000, gain: "Max complexity & isoform/low-expressor sensitivity; ~4× seq spend vs 25k" }
+      ];
+      document.getElementById("depthTableBody").innerHTML = depthTiers.map(t => {
+        const sp = Math.round((t.r / (t.r + 25000)) * 100);
+        const sh = Math.round((t.r / (t.r + 45000)) * 100);
+        const cost = ((state.cells * t.r) / 1e6) * seqSpec.costPerM;
+        const active = Math.abs(t.r - rNow) <= 2500;
+        return `
+          <tr class="${active ? "bg-[var(--background)] font-medium" : ""}">
+            <td class="py-2 px-2.5 font-mono tabular-nums whitespace-nowrap">${active ? "▶ " : ""}${fmtNum(t.r)}</td>
+            <td class="py-2 px-2.5 font-mono tabular-nums">${sp}%</td>
+            <td class="py-2 px-2.5 font-mono tabular-nums">${sh}%</td>
+            <td class="py-2 px-2.5 text-right font-mono tabular-nums whitespace-nowrap">${fmtMoney(cost)}</td>
+            <td class="py-2 px-2.5 text-[var(--muted-foreground)]">${t.gain}</td>
+          </tr>
+        `;
+      }).join("");
 
       document.getElementById("costAssumptionsBody").innerHTML = `
         <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
@@ -1610,6 +1739,11 @@
 
     document.getElementById("viewAssumptionsBtn").addEventListener("click", () => {
       switchTab("assumptions");
+    });
+
+    document.getElementById("depthStatsBtn").addEventListener("click", () => {
+      switchTab("assumptions");
+      document.getElementById("depthExplorerCard").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     document.getElementById("assumptionProductSelect").addEventListener("change", (e) => {
