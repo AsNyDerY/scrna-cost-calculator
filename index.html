@@ -349,7 +349,7 @@
     </section>
 
     <!-- Summary KPI Strip -->
-    <section id="kpiStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+    <section id="kpiStrip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></section>
 
     <!-- Tabs -->
     <div class="flex items-center gap-2 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap text-xs">
@@ -386,6 +386,18 @@
             <thead id="compareHead" class="border-b border-[var(--border)] bg-[var(--background)]"></thead>
             <tbody id="compareBody" class="divide-y divide-[var(--border)]"></tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 no-print">
+        <span id="eligibleCountLabel" class="text-xs text-[var(--muted-foreground)]"></span>
+        <div class="flex items-center gap-2 text-xs">
+          <label for="sortBy" class="text-[var(--muted-foreground)]">Sort options:</label>
+          <select id="sortBy" class="px-2 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+            <option value="cost">Lowest Cost</option>
+            <option value="hands_on">Least Hands-On Time</option>
+            <option value="fastest">Fastest Time to Results</option>
+          </select>
         </div>
       </div>
 
@@ -1110,6 +1122,7 @@
       allowSampleSplitting: false,
       activeTab: "recommendations",
       selectedAssumptionProductId: null,
+      sortBy: "cost",
       compareIds: [],
       customRates: {
         prepBase: "internal_core",
@@ -1231,7 +1244,10 @@
       const seqDays = Math.max(1.0, (seqSpec.runHoursBase + (totalGb / seqSpec.throughputGbPerHr)) / 24.0);
       const bioDays = includeQcBioinfo ? (p.bioinfoDays + (cells >= 500000 ? 0.75 : 0)) : 0.0;
       const totalDays = queueDays + wetLabDays + seqDays + bioDays;
-      const handsOnTotalHours = p.handsOnHours + (includeDissociation ? 2.0 : 0) + batchFactor * p.prepHoursExtraPerBatch;
+      const wetLabActiveHours = p.handsOnHours + (includeDissociation ? 2.0 : 0) + batchFactor * p.prepHoursExtraPerBatch;
+      const seqSetupHours = 0.5;
+      const analystActiveHours = includeQcBioinfo ? (cells >= 500000 ? 1.0 : 0.5) : 0.0;
+      const handsOnTotalHours = wetLabActiveHours + seqSetupHours + analystActiveHours;
 
       return {
         eligible: true,
@@ -1312,14 +1328,22 @@
       }
 
       const results = PRODUCTS.map(evaluateProduct);
-      const eligible = results.filter(r => r.eligible).sort((a, b) => a.totalCost - b.totalCost);
+      const byCost = results.filter(r => r.eligible).sort((a, b) => a.totalCost - b.totalCost);
+      const eligible = [...byCost].sort((a, b) => {
+        if (state.sortBy === "hands_on") return a.handsOnTotalHours - b.handsOnTotalHours || a.totalCost - b.totalCost;
+        if (state.sortBy === "fastest") return a.totalDays - b.totalDays || a.totalCost - b.totalCost;
+        return a.totalCost - b.totalCost;
+      });
       const ineligible = results.filter(r => !r.eligible);
       lastEligible = eligible;
 
-      const bestValue = eligible[0];
+      const bestValue = byCost[0];
       const fastest = [...eligible].sort((a, b) => a.totalDays - b.totalDays)[0];
+      const leastHandsOn = [...eligible].sort((a, b) => a.handsOnTotalHours - b.handsOnTotalHours)[0];
       const effectiveSeqRate = state.pricingTier === "custom" ? state.customRates.seqPerM : SEQUENCERS[state.sequencer].costPerM;
-      const seqCostOnly = eligible[0]?.seqCost ?? ((totalReads / 1e6) * effectiveSeqRate);
+      const seqCostOnly = bestValue?.seqCost ?? ((totalReads / 1e6) * effectiveSeqRate);
+
+      document.getElementById("eligibleCountLabel").textContent = `${eligible.length} eligible option${eligible.length === 1 ? "" : "s"} (${ineligible.length} filtered out)`;
 
       // KPI Strip
       document.getElementById("kpiStrip").innerHTML = `
@@ -1339,7 +1363,15 @@
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
           <div class="text-xs text-[var(--muted-foreground)]">Fastest Time to Results</div>
           <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${fastest ? fastest.totalDays.toFixed(1) + " days" : "—"}</div>
-          <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${fastest ? `${fastest.product.name} (${fastest.handsOnTotalHours.toFixed(1)}h active)` : "—"}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${fastest ? `${fastest.product.name}` : "—"}</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
+            <span>Least Hands-On Time</span>
+            <button type="button" class="info-tip" data-tip="Combined active technician and data analyst hours (wet-lab pipetting, dissociation, sequencing setup, and alignment review), excluding passive incubations, overnight runs, and queues." aria-label="Least hands-on time info">i</button>
+          </div>
+          <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${leastHandsOn ? leastHandsOn.handsOnTotalHours.toFixed(1) + " hrs" : "—"}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${leastHandsOn ? `${leastHandsOn.product.name} (${leastHandsOn.totalDays.toFixed(1)}d total)` : "—"}</div>
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
           <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
@@ -1382,10 +1414,11 @@
 
       // Option Cards
       const cardsEl = document.getElementById("optionCards");
-      cardsEl.innerHTML = eligible.map((r, idx) => {
+      cardsEl.innerHTML = eligible.map((r) => {
         const p = r.product;
-        const isBest = idx === 0;
+        const isBest = bestValue && bestValue.product.id === p.id;
         const isFastest = fastest && fastest.product.id === p.id;
+        const isLeastHandsOn = leastHandsOn && leastHandsOn.product.id === p.id;
         const isCompared = state.compareIds.includes(p.id);
         return `
           <div class="bg-[var(--card)] border ${isBest ? "border-[var(--primary)]" : "border-[var(--border)]"} rounded-xl p-4 space-y-2.5 flex flex-col justify-between print-card">
@@ -1398,11 +1431,12 @@
                 <div class="flex flex-wrap gap-1 justify-end">
                   ${isBest ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Lowest Cost</span>` : ""}
                   ${isFastest ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--border)]">Fastest</span>` : ""}
+                  ${isLeastHandsOn ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--border)]" style="color:var(--success)">Least Hands-On</span>` : ""}
                   ${doubletBadge(r.estDoubletPct)}
                 </div>
               </div>
               <p class="text-xs text-[var(--muted-foreground)]">${p.bestFor}</p>
-              <div class="grid grid-cols-3 gap-2 pt-1.5 text-xs border-t border-[var(--border)]">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1.5 text-xs border-t border-[var(--border)]">
                 <div>
                   <div class="text-[var(--muted-foreground)]">Total Cost</div>
                   <div class="font-mono font-semibold tabular-nums">${fmtMoney(r.totalCost)}</div>
@@ -1410,6 +1444,13 @@
                 <div>
                   <div class="text-[var(--muted-foreground)]">Sizing</div>
                   <div class="font-mono tabular-nums">${r.units} × ${p.unitLabel}</div>
+                </div>
+                <div>
+                  <div class="text-[var(--muted-foreground)] flex items-center gap-1">
+                    <span>Est. Hands-On</span>
+                    <button type="button" class="info-tip" data-tip="Combined active technician + analyst hours (wet-lab prep, dissociation, sequencing load, and primary alignment QC)." aria-label="Estimated hands-on time info">i</button>
+                  </div>
+                  <div class="font-mono font-semibold tabular-nums">${r.handsOnTotalHours.toFixed(1)} hrs</div>
                 </div>
                 <div>
                   <div class="text-[var(--muted-foreground)]">Time to Results</div>
@@ -1611,7 +1652,8 @@
 
       // 5. Bioinformatics
       if (state.includeQcBioinfo) {
-        steps.push({ phase: "Bioinformatics", action: "FASTQ demultiplexing, barcode/UMI counting, ambient/doublet QC & UMAP matrix generation", handsOnHrs: 0.5, elapsedDays: r.bioDays, note: `Primary alignment ($${bioRate}/samp = ${fmtMoney(state.samples * bioRate)})` });
+        const analystHrs = state.cells >= 500000 ? 1.0 : 0.5;
+        steps.push({ phase: "Bioinformatics", action: "FASTQ demultiplexing, barcode/UMI counting, ambient/doublet QC & UMAP matrix generation", handsOnHrs: analystHrs, elapsedDays: r.bioDays, note: `Primary alignment ($${bioRate}/samp = ${fmtMoney(state.samples * bioRate)})` });
       }
 
       return steps;
@@ -2028,6 +2070,11 @@
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("sortBy").addEventListener("change", (e) => {
+      state.sortBy = e.target.value;
+      render();
     });
 
     document.getElementById("viewAssumptionsBtn").addEventListener("click", () => {
