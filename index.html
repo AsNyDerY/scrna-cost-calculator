@@ -65,6 +65,7 @@
         <button data-preset="20000,4" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">20k (4 samp)</button>
         <button data-preset="100000,8" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">100k (8 samp)</button>
         <button data-preset="1000000,48" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">1M (48 samp)</button>
+        <button id="viewAssumptionsBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">View Assumptions</button>
         <button id="exportCsvBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">Export CSV</button>
         <button id="copyMdBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">Copy Markdown</button>
       </div>
@@ -201,6 +202,7 @@
     <div class="flex items-center gap-2 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap text-xs">
       <button data-tab="recommendations" class="tab-btn px-3 py-2 font-medium border-b-2 border-[var(--primary)] text-[var(--foreground)]">Product Options &amp; Costs</button>
       <button data-tab="timeline" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Prep &amp; Time-to-Results</button>
+      <button data-tab="assumptions" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Assumptions &amp; Step Breakdown</button>
       <button data-tab="catalog" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Full Provider Catalog (19 SKUs)</button>
     </div>
 
@@ -237,6 +239,50 @@
           </div>
         </div>
         <div id="timelineBars" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Assumptions & Step-by-Step Workflow Breakdown -->
+    <section id="tab-assumptions" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+          <h2 class="text-sm font-semibold">Cost Model Assumptions (Live for Current Inputs)</h2>
+          <div id="costAssumptionsBody" class="space-y-2 text-xs text-[var(--muted-foreground)]"></div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+          <h2 class="text-sm font-semibold">Turnaround &amp; Yield Assumptions</h2>
+          <div id="timeAssumptionsBody" class="space-y-2 text-xs text-[var(--muted-foreground)]"></div>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <div class="p-4 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">Action-by-Action Time-to-Results Breakdown</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Individual lab, instrument, sequencing, and bioinformatics steps summing to total turnaround.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="assumptionProductSelect" class="text-xs text-[var(--muted-foreground)]">Inspect workflow:</label>
+            <select id="assumptionProductSelect" class="px-2.5 py-1.5 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"></select>
+          </div>
+        </div>
+        <div id="stepBreakdownSummary" class="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--background)] text-xs flex flex-wrap gap-x-5 gap-y-1"></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="py-2.5 px-3 font-medium">Step</th>
+                <th class="py-2.5 px-3 font-medium">Phase</th>
+                <th class="py-2.5 px-3 font-medium">Individual Action / Protocol Step</th>
+                <th class="py-2.5 px-3 font-medium text-right">Hands-On</th>
+                <th class="py-2.5 px-3 font-medium text-right">Elapsed Time</th>
+                <th class="py-2.5 px-3 font-medium">Notes / Cost Driver</th>
+              </tr>
+            </thead>
+            <tbody id="stepBreakdownBody" class="divide-y divide-[var(--border)]"></tbody>
+            <tfoot id="stepBreakdownFoot" class="border-t-2 border-[var(--border)] font-semibold bg-[var(--background)]"></tfoot>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -865,7 +911,8 @@
       includeDissociation: false,
       includeQcBioinfo: true,
       allowSampleSplitting: false,
-      activeTab: "recommendations"
+      activeTab: "recommendations",
+      selectedAssumptionProductId: null
     };
 
     const fmtMoney = (n) => "$" + Math.round(n).toLocaleString("en-US");
@@ -1141,9 +1188,12 @@
               </div>
               ${r.upfrontPoCost ? `<div class="text-xs text-[var(--warning)]">Note: Kit-only pack minimum (${r.packCount} × ${p.pricing[state.pricingTier].packSize}-rxn kit) requires ~${fmtMoney(r.upfrontPoCost)} upfront PO.</div>` : ""}
             </div>
-            <div class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] flex flex-wrap justify-between gap-1">
+            <div class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] flex flex-wrap justify-between items-center gap-1">
               <span>Prep: <strong>${fmtMoney(r.prepCost)}</strong> (${r.handsOnTotalHours.toFixed(1)}h hands-on) • Seq: <strong>${fmtMoney(r.seqCost)}</strong></span>
-              <span>${p.confidence}</span>
+              <span class="flex items-center gap-2">
+                <span>${p.confidence}</span>
+                <button data-inspect="${p.id}" class="inspect-steps-btn underline text-[var(--primary)] hover:opacity-80">Inspect steps</button>
+              </span>
             </div>
           </div>
         `;
@@ -1200,6 +1250,185 @@
           <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${p.pricing[state.pricingTier].note}</td>
         </tr>
       `).join("");
+
+      renderAssumptions(eligible);
+    }
+
+    function getWorkflowSteps(r) {
+      const p = r.product;
+      const seqSpec = SEQUENCERS[state.sequencer];
+      const steps = [];
+      const batchFactor = Math.max(0, Math.ceil(r.units / p.unitsPerBatch) - 1);
+      const batchExtraActive = batchFactor * p.prepHoursExtraPerBatch;
+      const batchExtraDays = batchFactor * 0.5;
+
+      // 1. Queue & Logistics
+      if (state.executionMode === "core_queue") {
+        steps.push({ phase: "Queue & Logistics", action: "Core facility intake, project scheduling & reagent allocation", handsOnHrs: 0, elapsedDays: 7.0, note: "Standard core submission backlog (+7.0d)" });
+      }
+
+      // 2. Upstream Dissociation & Viability QC
+      if (state.includeDissociation) {
+        steps.push({ phase: "Upstream Prep", action: "Solid tissue mincing, 37°C enzymatic digestion, mechanical dissociation & RBC lysis", handsOnHrs: 2.0, elapsedDays: 0.15, note: `${state.samples} sample(s) @ $${state.pricingTier === "kit_only" ? 20 : 150}/samp` });
+      }
+      if (p.requiresFixation) {
+        steps.push({ phase: "Upstream Prep", action: "Cell/nuclei counting (AO/PI) + fixation & permeabilization (bankable at -80°C up to 6 mo)", handsOnHrs: 0.8, elapsedDays: 0.20, note: `Target harvest ~${fmtNum(r.inputCellsTotal)} cells (@${Math.round(p.recoveryRate*100)}% capture)` });
+      } else {
+        steps.push({ phase: "Upstream Prep", action: "Live-cell counting, viability check (>85% target) & concentration adjustment", handsOnHrs: 0.4, elapsedDays: 0.04, note: `Target harvest ~${fmtNum(r.inputCellsTotal)} live cells (@${Math.round(p.recoveryRate*100)}% capture)` });
+      }
+
+      // 3. Platform-specific Capture & Library Prep (remaining wet-lab hours & days)
+      const coreHandsOn = p.handsOnHours - (p.requiresFixation ? 0.8 : 0.4);
+      const coreDays = p.prepDays - (p.requiresFixation ? 0.0 : 0.04);
+
+      if (p.id.startsWith("10x_gemx_flex")) {
+        steps.push({ phase: "Capture & Barcoding", action: "Whole-transcriptome human/mouse DNA probe pair hybridization & ligation", handsOnHrs: 1.5, elapsedDays: 0.85, note: "Includes overnight probe hybridization (~16–20h)" });
+        steps.push({ phase: "Capture & Barcoding", action: "Chromium X/iX chip loading & GEM droplet generation (6 min run) + GEM-RT", handsOnHrs: 1.5, elapsedDays: 0.30, note: `${r.units} × ${p.unitLabel} (${r.configNote})` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Post-GEM cleanup, pre-amplification, sample-index PCR, SPRIselect & 2× TapeStation QC", handsOnHrs: Math.max(0.5, coreHandsOn - 3.0), elapsedDays: Math.max(0.2, coreDays - 1.15), note: state.includeQcBioinfo ? "Includes QC checks ($45/samp)" : "Library construction & cleanup" });
+      } else if (p.id.startsWith("10x_")) {
+        steps.push({ phase: "Capture & Barcoding", action: "Master mix prep, Chromium chip loading, GEM emulsion run (6 min) & 55-min GEM-RT", handsOnHrs: 1.8, elapsedDays: 0.25, note: `${r.units} × ${p.unitLabel} (${r.configNote})` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Post-GEM silane cleanup, cDNA amplification (11–14 cycles) & cDNA TapeStation QC", handsOnHrs: 1.5, elapsedDays: 0.75, note: "Safe stopping point at 4°C/-20°C" });
+        steps.push({ phase: "cDNA & Library Prep", action: `Enzymatic fragmentation, end-repair, A-tailing, adapter ligation, SI-PCR${state.assayModality === "5p_vdj" ? " + V(D)J enrichment" : ""} & final QC`, handsOnHrs: Math.max(0.5, coreHandsOn - 3.3), elapsedDays: Math.max(0.2, coreDays - 1.0), note: state.includeQcBioinfo ? "Includes 2× TapeStation/Qubit QC ($45/samp)" : "Final sequencing library" });
+      } else if (p.id.startsWith("parse_")) {
+        steps.push({ phase: "Capture & Barcoding", action: "Round 1 in-cell reverse transcription (well-specific sample barcode; oligo-dT + random hexamer)", handsOnHrs: 1.0, elapsedDays: 0.50, note: `${r.units} × ${p.unitLabel} (${r.configNote})` });
+        steps.push({ phase: "Capture & Barcoding", action: "Pool & split across Plate 2 (Barcode 2 ligation) and Plate 3 (Barcode 3 + UMI ligation)", handsOnHrs: 1.4, elapsedDays: 0.70, note: "Cells act as reaction compartments (no droplets)" });
+        steps.push({ phase: "cDNA & Library Prep", action: "Cell lysis, sublibrary split, template switching, cDNA amplification & Round 4 PCR indexing + QC", handsOnHrs: Math.max(0.5, coreHandsOn - 2.4), elapsedDays: Math.max(0.3, coreDays - 1.2), note: "Sublibrary fragmentation & double-sided SPRI" });
+      } else if (p.id.startsWith("scale_")) {
+        steps.push({ phase: "Capture & Barcoding", action: "Load fixed cells/nuclei into QuantumScale pre-barcoded microwell plates & in-well RT/barcoding", handsOnHrs: 1.6, elapsedDays: 0.65, note: `${r.units} × ${p.unitLabel} (>75% fewer wash steps)` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Pool, cDNA amplification, library fragmentation/indexing PCR & TapeStation QC", handsOnHrs: Math.max(0.5, coreHandsOn - 1.6), elapsedDays: Math.max(0.3, coreDays - 0.65), note: "Standard NGS-ready library output" });
+      } else if (p.id.startsWith("illumina_")) {
+        steps.push({ phase: "Capture & Barcoding", action: "Mix cell suspension with templated particles & oil; vortex 10 min to form instant emulsions + RT", handsOnHrs: 1.2, elapsedDays: 0.35, note: `${r.units} × ${p.unitLabel} (standard benchtop vortexer)` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Emulsion break, bead cleanup, whole-transcriptome cDNA amplification, fragmentation, index PCR & QC", handsOnHrs: Math.max(0.5, coreHandsOn - 1.2), elapsedDays: Math.max(0.4, coreDays - 0.35), note: "Illumina-ready 3' library" });
+      } else if (p.id === "bd_rhapsody") {
+        steps.push({ phase: "Capture & Barcoding", action: "Gravity cell settling into microwell cartridge, optical QC scan & magnetic bead mRNA capture", handsOnHrs: 1.5, elapsedDays: 0.35, note: `${r.units} × ${p.unitLabel} (visual singlet verification)` });
+        steps.push({ phase: "cDNA & Library Prep", action: `Bead retrieval, on-bead RT, random priming & WTA${state.assayModality === "5p_vdj" ? "/VDJ" : ""} index PCR + TapeStation QC`, handsOnHrs: Math.max(0.5, coreHandsOn - 1.5), elapsedDays: Math.max(0.3, coreDays - 0.35), note: "Gentle on fragile myeloid cells" });
+      } else if (p.id === "honeycomb_hive") {
+        steps.push({ phase: "Capture & Barcoding", action: "Load cells into HIVE picowell device (freeze/ship at -20°C/-80°C optional) & seal", handsOnHrs: 0.8, elapsedDays: 0.30, note: `${r.units} × ${p.unitLabel} (decouples collection from lab)` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Thaw/lyse in HIVE, bead recovery, cDNA synthesis, amplification & library indexing + QC", handsOnHrs: Math.max(0.5, coreHandsOn - 0.8), elapsedDays: Math.max(0.4, coreDays - 0.30), note: "Batch multiple HIVE collectors together" });
+      } else if (p.id === "takara_icell8") {
+        steps.push({ phase: "Capture & Barcoding", action: "MultiSample NanoDispenser into 5,184-nanowell chip + fluorescence microscopy singlet selection", handsOnHrs: 1.8, elapsedDays: 0.40, note: `${r.units} × ${p.unitLabel} (<1% verified doublets)` });
+        steps.push({ phase: "cDNA & Library Prep", action: "On-chip SMART full-length RT, cDNA amplification, pooled extraction, Nextera/index PCR & QC", handsOnHrs: Math.max(0.5, coreHandsOn - 1.8), elapsedDays: Math.max(0.3, coreDays - 0.40), note: "Full-length transcript + isoform coverage" });
+      } else if (p.id === "mgi_dnbelabc4") {
+        steps.push({ phase: "Capture & Barcoding", action: "Handheld/C-TaiM 4 negative-pressure droplet generation (6–9 min) & in-droplet barcoding", handsOnHrs: 1.2, elapsedDays: 0.25, note: `${r.units} × ${p.unitLabel} (rapid 1-day workflow)` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Emulsion break, cDNA amplification, fragmentation, adapter ligation & PCR QC", handsOnHrs: Math.max(0.5, coreHandsOn - 1.2), elapsedDays: Math.max(0.3, coreDays - 0.25), note: "Fastest wet-lab prep (~6–8h total)" });
+      } else {
+        steps.push({ phase: "Capture & Barcoding", action: `Microwell/droplet cell partitioning (${p.chemistry}) & RT barcoding`, handsOnHrs: 1.6, elapsedDays: 0.45, note: `${r.units} × ${p.unitLabel} (${r.configNote})` });
+        steps.push({ phase: "cDNA & Library Prep", action: "Cleanup, cDNA amplification, fragmentation, indexing PCR & TapeStation QC", handsOnHrs: Math.max(0.5, coreHandsOn - 1.6), elapsedDays: Math.max(0.4, coreDays - 0.45), note: "Standard NGS library construction" });
+      }
+
+      if (batchFactor > 0) {
+        steps.push({ phase: "cDNA & Library Prep", action: `Multi-batch staggered runs (${batchFactor} additional batch${batchFactor > 1 ? "es" : ""} beyond ${p.unitsPerBatch} ${p.unitLabel}s/batch)`, handsOnHrs: batchExtraActive, elapsedDays: batchExtraDays, note: "Extra instrument/pipetting cycles for total units" });
+      }
+
+      // 4. Sequencing
+      const totalReadsM = (state.cells * r.effectiveReadsPerCell) / 1_000_000;
+      const totalGb = totalReadsM * 0.15;
+      if (state.executionMode === "core_queue" && totalGb < seqSpec.minPoolGb) {
+        steps.push({ phase: "Sequencing", action: `Flow-cell lane pooling wait (${Math.round(totalGb)} Gb < ${seqSpec.minPoolGb} Gb ${seqSpec.name} fill threshold)`, handsOnHrs: 0, elapsedDays: seqSpec.poolWaitDays, note: "Waits for shared lane mates unless buying full flow cell" });
+      }
+      steps.push({ phase: "Sequencing", action: `Library pooling/denaturation & sequencing run on ${seqSpec.name} (~${Math.round(totalGb)} Gb / ${totalReadsM.toFixed(0)}M reads)`, handsOnHrs: 0.5, elapsedDays: r.seqDays, note: `${fmtNum(r.effectiveReadsPerCell)} reads/cell @ $${seqSpec.costPerM.toFixed(2)}/M = ${fmtMoney(r.seqCost)}` });
+
+      // 5. Bioinformatics
+      if (state.includeQcBioinfo) {
+        steps.push({ phase: "Bioinformatics", action: "FASTQ demultiplexing, barcode/UMI counting, ambient/doublet QC & UMAP matrix generation", handsOnHrs: 0.5, elapsedDays: r.bioDays, note: `Primary alignment ($75/samp = ${fmtMoney(state.samples * 75)})` });
+      }
+
+      return steps;
+    }
+
+    function renderAssumptions(eligible) {
+      const seqSpec = SEQUENCERS[state.sequencer];
+      const totalReadsM = (state.cells * state.readsPerCell) / 1_000_000;
+      const totalGb = totalReadsM * 0.15;
+
+      document.getElementById("costAssumptionsBody").innerHTML = `
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">1. Library Prep / Kit Sizing:</strong>
+          <code>setupFee + firstUnitCost + (units - 1) × addlUnitCost</code>. Multi-sample units pack whole samples by default (<code>floor(maxCellsPerUnit / cellsPerSample)</code>); toggle <em>Allow sample splitting</em> to pool across units.
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">2. Sequencing Cost:</strong>
+          <code>${fmtNum(state.cells)} cells × ${fmtNum(state.readsPerCell)} base reads/cell</code> (= <strong>${totalReadsM.toFixed(0)}M</strong> reads, ~${Math.round(totalGb)} Gb @ ~150 bp/read) × <strong>$${seqSpec.costPerM.toFixed(2)}/M</strong> on ${seqSpec.name} = <strong>${fmtMoney(totalReadsM * seqSpec.costPerM)}</strong>. Modality add-ons (5' VDJ or Surface Protein) add <strong>+4,000–5,000 reads/cell</strong>.
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">3. Upstream &amp; QC Add-Ons:</strong>
+          Solid tissue dissociation = <strong>${state.pricingTier === "kit_only" ? "$20" : "$150"}/sample</strong> (${state.includeDissociation ? "ON" : "OFF"}). Cell counting + 2× TapeStation QC = <strong>$45/sample</strong> and primary alignment = <strong>$75/sample</strong> (${state.includeQcBioinfo ? "ON" : "OFF"}).
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">4. Pricing Tiers:</strong>
+          <em>Internal Core</em> uses published academic core fee schedules (KUMC, NCI Frederick, HMS); <em>External Core</em> reflects non-internal/industry core markups; <em>Kit-Only</em> flags upfront multi-reaction PO minimums when <code>packSize &gt; 1</code>.
+        </div>
+      `;
+
+      document.getElementById("timeAssumptionsBody").innerHTML = `
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">1. Queue &amp; Flow-Cell Pooling:</strong>
+          <em>In-House</em> assumes <strong>0d</strong> intake queue. <em>Core Queue</em> adds <strong>+7.0d</strong> facility backlog plus <strong>+${seqSpec.poolWaitDays.toFixed(1)}d</strong> lane-pooling wait if total output (&lt;${seqSpec.minPoolGb} Gb on ${seqSpec.name}) doesn't fill a flow cell.
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">2. Upstream &amp; Batch Scaling:</strong>
+          Dissociation adds <strong>+2.0h active / +0.15d</strong>. Fixed chemistries (Parse, Flex, Scale) add <strong>+0.20d</strong> fixation/permeabilization. Each batch beyond <code>unitsPerBatch</code> adds <strong>+0.5d</strong> and platform-specific hands-on hours.
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">3. Sequencer Run &amp; Bioinformatics:</strong>
+          Run time = <code>max(1.0d, (baseHrs [${seqSpec.runHoursBase}h] + totalGb / ${seqSpec.throughputGbPerHr} Gb/hr) / 24)</code>. Alignment adds <strong>0.5–2.5d</strong> (+0.75d if ≥500k cells) when QC &amp; Alignment is enabled.
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <strong class="text-[var(--foreground)]">4. Capture Recovery &amp; Doublets:</strong>
+          Harvest cells = <code>ceil(targetCells / recoveryRate)</code> (40%–80% by platform). Droplet multiplets scale at <code>0.3%–0.8% per 1k cells/sub-well</code>; combinatorial split-pool stays capped at <strong>~2.5%–3.0%</strong>; optical microwells at <strong>0.8%–1.5%</strong>.
+        </div>
+      `;
+
+      const selectEl = document.getElementById("assumptionProductSelect");
+      if (eligible.length === 0) {
+        selectEl.innerHTML = `<option value="">No eligible products</option>`;
+        document.getElementById("stepBreakdownSummary").innerHTML = `<span class="text-[var(--muted-foreground)]">Adjust inputs so at least one product is eligible to inspect its step-by-step protocol timeline.</span>`;
+        document.getElementById("stepBreakdownBody").innerHTML = "";
+        document.getElementById("stepBreakdownFoot").innerHTML = "";
+        return;
+      }
+
+      if (!state.selectedAssumptionProductId || !eligible.some(r => r.product.id === state.selectedAssumptionProductId)) {
+        state.selectedAssumptionProductId = eligible[0].product.id;
+      }
+      selectEl.innerHTML = eligible.map(r => `<option value="${r.product.id}">${r.product.provider.split(" (")[0]} — ${r.product.name} (${fmtMoney(r.totalCost)}, ${r.totalDays.toFixed(1)}d)</option>`).join("");
+      selectEl.value = state.selectedAssumptionProductId;
+
+      const selected = eligible.find(r => r.product.id === state.selectedAssumptionProductId) || eligible[0];
+      const steps = getWorkflowSteps(selected);
+      const sumHandsOn = steps.reduce((acc, s) => acc + s.handsOnHrs, 0);
+      const sumDays = steps.reduce((acc, s) => acc + s.elapsedDays, 0);
+
+      document.getElementById("stepBreakdownSummary").innerHTML = `
+        <span><strong>Selected:</strong> ${selected.product.provider} — ${selected.product.name} (${selected.units} × ${selected.product.unitLabel}, ${selected.configNote})</span>
+        <span><strong>Hardware:</strong> ${selected.product.hardwareNeeded}</span>
+        <span><strong>Total Cost:</strong> ${fmtMoney(selected.totalCost)} ($${selected.costPerCell.toFixed(2)}/cell)</span>
+        <span><strong>Capture / Doublets:</strong> ${Math.round(selected.product.recoveryRate*100)}% (~${fmtNum(selected.inputCellsTotal)} input) • ~${selected.estDoubletPct.toFixed(1)}% doublets</span>
+      `;
+
+      let cumDays = 0;
+      document.getElementById("stepBreakdownBody").innerHTML = steps.map((s, i) => {
+        cumDays += s.elapsedDays;
+        return `
+          <tr class="hover:bg-[var(--background)] transition-colors">
+            <td class="py-2 px-3 font-mono text-[var(--muted-foreground)]">${i + 1}</td>
+            <td class="py-2 px-3 whitespace-nowrap font-medium">${s.phase}</td>
+            <td class="py-2 px-3">${s.action}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">${s.handsOnHrs > 0 ? s.handsOnHrs.toFixed(1) + "h" : "—"}</td>
+            <td class="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">${s.elapsedDays.toFixed(2)}d <span class="text-[var(--muted-foreground)]">(Σ ${cumDays.toFixed(1)}d)</span></td>
+            <td class="py-2 px-3 text-[var(--muted-foreground)]">${s.note}</td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("stepBreakdownFoot").innerHTML = `
+        <tr>
+          <td class="py-2.5 px-3" colspan="3">Total Estimated Time &amp; Active Bench Effort (including sequencing &amp; alignment)</td>
+          <td class="py-2.5 px-3 text-right font-mono tabular-nums">${sumHandsOn.toFixed(1)}h active</td>
+          <td class="py-2.5 px-3 text-right font-mono tabular-nums">${sumDays.toFixed(1)} days total</td>
+          <td class="py-2.5 px-3 text-[var(--muted-foreground)] font-normal">${fmtMoney(selected.totalCost)} total</td>
+        </tr>
+      `;
     }
 
     // Export CSV
@@ -1328,20 +1557,40 @@
       });
     });
 
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.activeTab = btn.dataset.tab;
-        document.querySelectorAll(".tab-btn").forEach(b => {
-          const active = b.dataset.tab === state.activeTab;
-          b.classList.toggle("border-[var(--primary)]", active);
-          b.classList.toggle("text-[var(--foreground)]", active);
-          b.classList.toggle("border-transparent", !active);
-          b.classList.toggle("text-[var(--muted-foreground)]", !active);
-        });
-        ["recommendations", "timeline", "catalog"].forEach(t => {
-          document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== state.activeTab);
-        });
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        const active = b.dataset.tab === state.activeTab;
+        b.classList.toggle("border-[var(--primary)]", active);
+        b.classList.toggle("text-[var(--foreground)]", active);
+        b.classList.toggle("border-transparent", !active);
+        b.classList.toggle("text-[var(--muted-foreground)]", !active);
       });
+      ["recommendations", "timeline", "assumptions", "catalog"].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== state.activeTab);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("viewAssumptionsBtn").addEventListener("click", () => {
+      switchTab("assumptions");
+    });
+
+    document.getElementById("assumptionProductSelect").addEventListener("change", (e) => {
+      state.selectedAssumptionProductId = e.target.value;
+      renderAssumptions(lastEligible);
+    });
+
+    document.getElementById("optionCards").addEventListener("click", (e) => {
+      const btn = e.target.closest(".inspect-steps-btn");
+      if (!btn) return;
+      state.selectedAssumptionProductId = btn.dataset.inspect;
+      renderAssumptions(lastEligible);
+      switchTab("assumptions");
+      document.getElementById("tab-assumptions").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     render();
