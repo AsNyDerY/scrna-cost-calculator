@@ -65,6 +65,11 @@
       color: var(--primary);
       outline: none;
     }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; padding: 0 !important; }
+      .print-card { border-color: #cbd5e1 !important; background: #ffffff !important; break-inside: avoid; }
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-6">
@@ -83,14 +88,24 @@
           Compare library prep, upstream dissociation & QC, sequencing cost, input-cell requirements, and end-to-end time-to-results.
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0 no-print">
         <button data-preset="5000,1" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">5k Pilot</button>
         <button data-preset="20000,4" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">20k (4 samp)</button>
         <button data-preset="100000,8" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">100k (8 samp)</button>
         <button data-preset="1000000,48" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">1M (48 samp)</button>
         <button id="viewAssumptionsBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">View Assumptions</button>
-        <button id="exportCsvBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">Export CSV</button>
-        <button id="copyMdBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">Copy Markdown</button>
+        <div class="relative">
+          <button id="exportMenuBtn" type="button" class="px-3 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity flex items-center gap-1">
+            <span>Export Results</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div id="exportMenu" class="hidden absolute right-0 mt-1.5 w-48 rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-lg py-1 z-40 text-xs">
+            <button id="exportPdfBtn" type="button" class="w-full text-left px-3 py-2 hover:bg-[var(--background)] transition-colors">Print / Save as PDF</button>
+            <button id="copyMdBtn" type="button" class="w-full text-left px-3 py-2 hover:bg-[var(--background)] transition-colors">Copy Markdown Table</button>
+            <button id="exportCsvBtn" type="button" class="w-full text-left px-3 py-2 hover:bg-[var(--background)] transition-colors">Download CSV</button>
+            <button id="exportJsonBtn" type="button" class="w-full text-left px-3 py-2 hover:bg-[var(--background)] transition-colors">Download JSON</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -119,6 +134,36 @@
             <input id="cellsInput" type="number" min="500" max="5000000" step="500" value="40000"
               class="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono tabular-nums focus:outline-none focus:border-[var(--primary)]" />
             <span class="text-xs text-[var(--muted-foreground)] shrink-0">cells</span>
+          </div>
+          <div class="pt-0.5">
+            <button id="rareToggleBtn" type="button" class="text-xs text-[var(--primary)] hover:underline flex items-center gap-1">
+              <span>Estimate from rare population %</span>
+              <span id="rareChevron">▸</span>
+            </button>
+            <div id="rarePowerBox" class="hidden mt-2 p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="rarePctInput" class="block text-[var(--muted-foreground)] mb-1 flex items-center gap-1">
+                    <span>Rarest type (%)</span>
+                    <button type="button" class="info-tip" data-tip="Expected fraction of your rarest target cell population (e.g., 1% = 0.01 of cells)." aria-label="Rarest cell percentage info">i</button>
+                  </label>
+                  <input id="rarePctInput" type="number" min="0.05" max="50" step="0.1" value="1.0"
+                    class="w-full px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono tabular-nums" />
+                </div>
+                <div>
+                  <label for="rareMinCellsInput" class="block text-[var(--muted-foreground)] mb-1 flex items-center gap-1">
+                    <span>Min cells/samp</span>
+                    <button type="button" class="info-tip" data-tip="Minimum cells of that rare population you want recovered per sample for reliable clustering/markers (typically 30–100)." aria-label="Minimum rare cells per sample info">i</button>
+                  </label>
+                  <input id="rareMinCellsInput" type="number" min="10" max="1000" step="10" value="50"
+                    class="w-full px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] font-mono tabular-nums" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]">
+                <span id="rarePreviewText" class="text-[var(--muted-foreground)] font-mono tabular-nums">5,000/samp → 20,000 total</span>
+                <button id="rareApplyBtn" type="button" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">Apply</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -205,6 +250,7 @@
               <option value="internal_core">Internal Core</option>
               <option value="external_core">External Core</option>
               <option value="kit_only">Kit-Only (DIY)</option>
+              <option value="custom">Enter my own values</option>
             </select>
           </div>
         </div>
@@ -254,6 +300,52 @@
           <button type="button" class="info-tip" data-tip="Off: keeps each sample intact inside one unit unless its cell count exceeds unit max. On: splits/pools samples across multi-plex units to minimize total kits/cartridges." aria-label="Allow sample splitting info">i</button>
         </label>
       </div>
+
+      <!-- Custom Institution Rate Overrides (shown when "Enter my own values" is selected) -->
+      <div id="customRatesPanel" class="hidden pt-3 border-t border-[var(--border)] space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="font-medium flex items-center gap-1.5">
+            <span>Custom Institutional Rates</span>
+            <button type="button" class="info-tip" data-tip="Override baseline prep pricing, institutional discount/markup %, sequencing $/M reads, dissociation, QC, and bioinformatics rates." aria-label="Custom rates info">i</button>
+          </div>
+          <button id="resetCustomRatesBtn" type="button" class="text-[var(--primary)] hover:underline">Reset defaults</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div>
+            <label for="customPrepBase" class="block text-[var(--muted-foreground)] mb-1">Prep Baseline</label>
+            <select id="customPrepBase" class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)]">
+              <option value="internal_core">Internal Core</option>
+              <option value="external_core">External Core</option>
+              <option value="kit_only">Kit-Only</option>
+            </select>
+          </div>
+          <div>
+            <label for="customPrepAdjPct" class="block text-[var(--muted-foreground)] mb-1">Prep Adj. (%)</label>
+            <input id="customPrepAdjPct" type="number" min="-80" max="200" step="5" value="0"
+              class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums" />
+          </div>
+          <div>
+            <label for="customSeqPerM" class="block text-[var(--muted-foreground)] mb-1">Seq ($/M reads)</label>
+            <input id="customSeqPerM" type="number" min="0" max="50" step="0.05" value="1.00"
+              class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums" />
+          </div>
+          <div>
+            <label for="customDissocCost" class="block text-[var(--muted-foreground)] mb-1">Dissoc ($/samp)</label>
+            <input id="customDissocCost" type="number" min="0" max="2000" step="5" value="150"
+              class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums" />
+          </div>
+          <div>
+            <label for="customQcCost" class="block text-[var(--muted-foreground)] mb-1">QC ($/samp)</label>
+            <input id="customQcCost" type="number" min="0" max="1000" step="5" value="45"
+              class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums" />
+          </div>
+          <div>
+            <label for="customBioinfoCost" class="block text-[var(--muted-foreground)] mb-1">Align ($/samp)</label>
+            <input id="customBioinfoCost" type="number" min="0" max="1000" step="5" value="75"
+              class="w-full px-2 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono tabular-nums" />
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Summary KPI Strip -->
@@ -279,6 +371,22 @@
           </div>
         </div>
         <div id="costChart" class="space-y-2.5"></div>
+      </div>
+
+      <div id="compareDrawer" class="hidden bg-[var(--card)] border border-[var(--primary)] rounded-xl overflow-hidden print-card">
+        <div class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-semibold">Side-by-Side Product Comparison</h2>
+            <span id="compareCountBadge" class="text-xs text-[var(--muted-foreground)]"></span>
+          </div>
+          <button id="clearCompareBtn" type="button" class="text-xs text-[var(--primary)] hover:underline no-print">Clear comparison</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead id="compareHead" class="border-b border-[var(--border)] bg-[var(--background)]"></thead>
+            <tbody id="compareBody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
       </div>
 
       <div id="optionCards" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
@@ -1001,7 +1109,16 @@
       includeQcBioinfo: true,
       allowSampleSplitting: false,
       activeTab: "recommendations",
-      selectedAssumptionProductId: null
+      selectedAssumptionProductId: null,
+      compareIds: [],
+      customRates: {
+        prepBase: "internal_core",
+        prepAdjPct: 0,
+        seqPerM: 1.00,
+        dissocPerSample: 150,
+        qcPerSample: 45,
+        bioinfoPerSample: 75
+      }
     };
 
     const fmtMoney = (n) => "$" + Math.round(n).toLocaleString("en-US");
@@ -1059,21 +1176,28 @@
         return { eligible: false, product: p, reason: `Under-loaded (${fmtNum(avgCellsPerUnit)} < ${fmtNum(p.minCellsPerUnit)} min/${p.unitLabel})` };
       }
 
-      const tier = p.pricing[pricingTier];
-      const prepCost = tier.setupFee + tier.firstUnitCost + Math.max(0, units - 1) * tier.addlUnitCost;
+      const isCustom = pricingTier === "custom";
+      const baseTierKey = isCustom ? state.customRates.prepBase : pricingTier;
+      const tier = p.pricing[baseTierKey];
+      const prepMult = isCustom ? Math.max(0, 1 + state.customRates.prepAdjPct / 100) : 1;
+      const prepCost = (tier.setupFee + tier.firstUnitCost + Math.max(0, units - 1) * tier.addlUnitCost) * prepMult;
       const packCount = Math.ceil(units / tier.packSize);
-      const upfrontPoCost = (pricingTier === "kit_only" && tier.packSize > 1 && units < packCount * tier.packSize)
-        ? packCount * tier.packSize * tier.addlUnitCost
+      const upfrontPoCost = (baseTierKey === "kit_only" && tier.packSize > 1 && units < packCount * tier.packSize)
+        ? packCount * tier.packSize * tier.addlUnitCost * prepMult
         : null;
 
       const extraReads = p.extraReadsPerCell?.[assayModality] ?? 0;
       const effectiveReadsPerCell = readsPerCell + extraReads;
       const totalReadsM = (cells * effectiveReadsPerCell) / 1_000_000;
       const seqSpec = SEQUENCERS[sequencer];
-      const seqCost = totalReadsM * seqSpec.costPerM;
+      const effectiveSeqCostPerM = isCustom ? state.customRates.seqPerM : seqSpec.costPerM;
+      const seqCost = totalReadsM * effectiveSeqCostPerM;
 
-      const dissocCost = includeDissociation ? samples * (pricingTier === "kit_only" ? 20 : 150) : 0;
-      const qcBioCost = includeQcBioinfo ? samples * (45 + 75) : 0;
+      const dissocRate = isCustom ? state.customRates.dissocPerSample : (baseTierKey === "kit_only" ? 20 : 150);
+      const qcRate = isCustom ? state.customRates.qcPerSample : 45;
+      const bioRate = isCustom ? state.customRates.bioinfoPerSample : 75;
+      const dissocCost = includeDissociation ? samples * dissocRate : 0;
+      const qcBioCost = includeQcBioinfo ? samples * (qcRate + bioRate) : 0;
       const extraCost = dissocCost + qcBioCost;
       const totalCost = prepCost + seqCost + extraCost;
       const costPerCell = totalCost / cells;
@@ -1183,6 +1307,9 @@
             ? "Deep DEG & low-abundance TFs"
             : "Near-saturation / high-RNA lines";
       document.getElementById("depthQuickReadout").textContent = `~${Math.round(satPrimary)}% primary-cell sat. • ${depthGoal}`;
+      if (!document.getElementById("rarePowerBox").classList.contains("hidden")) {
+        updateRarePreview();
+      }
 
       const results = PRODUCTS.map(evaluateProduct);
       const eligible = results.filter(r => r.eligible).sort((a, b) => a.totalCost - b.totalCost);
@@ -1191,7 +1318,8 @@
 
       const bestValue = eligible[0];
       const fastest = [...eligible].sort((a, b) => a.totalDays - b.totalDays)[0];
-      const seqCostOnly = eligible[0]?.seqCost ?? ((totalReads / 1e6) * SEQUENCERS[state.sequencer].costPerM);
+      const effectiveSeqRate = state.pricingTier === "custom" ? state.customRates.seqPerM : SEQUENCERS[state.sequencer].costPerM;
+      const seqCostOnly = eligible[0]?.seqCost ?? ((totalReads / 1e6) * effectiveSeqRate);
 
       // KPI Strip
       document.getElementById("kpiStrip").innerHTML = `
@@ -1258,8 +1386,9 @@
         const p = r.product;
         const isBest = idx === 0;
         const isFastest = fastest && fastest.product.id === p.id;
+        const isCompared = state.compareIds.includes(p.id);
         return `
-          <div class="bg-[var(--card)] border ${isBest ? "border-[var(--primary)]" : "border-[var(--border)]"} rounded-xl p-4 space-y-2.5 flex flex-col justify-between">
+          <div class="bg-[var(--card)] border ${isBest ? "border-[var(--primary)]" : "border-[var(--border)]"} rounded-xl p-4 space-y-2.5 flex flex-col justify-between print-card">
             <div class="space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div>
@@ -1291,13 +1420,13 @@
                 <span>Harvest: <strong>~${fmtNum(r.inputCellsTotal)}</strong> cells (${fmtNum(r.inputCellsPerSample)}/samp @ ${Math.round(p.recoveryRate*100)}% capture)</span>
                 ${p.requiresFixation ? `<span class="text-[var(--muted-foreground)]">Bankable (-80°C)</span>` : `<span class="text-[var(--muted-foreground)]">Live-cell run</span>`}
               </div>
-              ${r.upfrontPoCost ? `<div class="text-xs text-[var(--warning)]">Note: Kit-only pack minimum (${r.packCount} × ${p.pricing[state.pricingTier].packSize}-rxn kit) requires ~${fmtMoney(r.upfrontPoCost)} upfront PO.</div>` : ""}
+              ${r.upfrontPoCost ? `<div class="text-xs text-[var(--warning)]">Note: Kit-only pack minimum (${r.packCount} × ${p.pricing[state.pricingTier === "custom" ? state.customRates.prepBase : state.pricingTier].packSize}-rxn kit) requires ~${fmtMoney(r.upfrontPoCost)} upfront PO.</div>` : ""}
             </div>
             <div class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] flex flex-wrap justify-between items-center gap-1">
               <span>Prep: <strong>${fmtMoney(r.prepCost)}</strong> (${r.handsOnTotalHours.toFixed(1)}h hands-on) • Seq: <strong>${fmtMoney(r.seqCost)}</strong></span>
-              <span class="flex items-center gap-2">
-                <span>${p.confidence}</span>
-                <button data-inspect="${p.id}" class="inspect-steps-btn underline text-[var(--primary)] hover:opacity-80">Inspect steps</button>
+              <span class="flex items-center gap-2 no-print">
+                <button data-compare="${p.id}" type="button" class="compare-toggle-btn px-2 py-0.5 rounded border ${isCompared ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] hover:border-[var(--primary)]"} transition-colors">${isCompared ? "✓ Comparing" : "+ Compare"}</button>
+                <button data-inspect="${p.id}" type="button" class="inspect-steps-btn underline text-[var(--primary)] hover:opacity-80">Inspect steps</button>
               </span>
             </div>
           </div>
@@ -1343,7 +1472,47 @@
         }).join("");
       }
 
+      // Side-by-Side Comparison Matrix
+      const compareDrawer = document.getElementById("compareDrawer");
+      const comparedItems = state.compareIds
+        .map(id => eligible.find(r => r.product.id === id))
+        .filter(Boolean);
+      if (comparedItems.length === 0) {
+        compareDrawer.classList.add("hidden");
+      } else {
+        compareDrawer.classList.remove("hidden");
+        document.getElementById("compareCountBadge").textContent = `(${comparedItems.length}/4 selected)`;
+        document.getElementById("compareHead").innerHTML = `
+          <tr>
+            <th class="py-2.5 px-3 font-medium text-[var(--muted-foreground)]">Metric</th>
+            ${comparedItems.map(r => `
+              <th class="py-2.5 px-3 font-semibold whitespace-nowrap">
+                <div class="text-[var(--muted-foreground)] font-normal">${r.product.provider}</div>
+                <div class="flex items-center gap-1.5">${r.product.name} <button data-compare="${r.product.id}" type="button" class="compare-toggle-btn text-[var(--muted-foreground)] hover:text-[var(--foreground)] no-print" title="Remove">×</button></div>
+              </th>
+            `).join("")}
+          </tr>
+        `;
+        const rows = [
+          ["Total Cost", (r) => `<strong>${fmtMoney(r.totalCost)}</strong> ($${r.costPerCell.toFixed(2)}/cell)`],
+          ["Prep / Seq / Add-On", (r) => `${fmtMoney(r.prepCost)} / ${fmtMoney(r.seqCost)} / ${fmtMoney(r.extraCost)}`],
+          ["Sizing & Config", (r) => `${r.units} × ${r.product.unitLabel} (${r.configNote})`],
+          ["Input Cells Needed", (r) => `~${fmtNum(r.inputCellsTotal)} (${Math.round(r.product.recoveryRate*100)}% capture)`],
+          ["Est. Doublet Rate", (r) => `~${r.estDoubletPct.toFixed(1)}%`],
+          ["Hands-On / Turnaround", (r) => `${r.handsOnTotalHours.toFixed(1)}h active • <strong>${r.totalDays.toFixed(1)}d</strong> total`],
+          ["Hardware & Banking", (r) => `${r.product.hardwareNeeded} • ${r.product.requiresFixation ? "Bankable (-80°C)" : "Live-cell"}`],
+          ["Pricing Confidence", (r) => r.product.confidence]
+        ];
+        document.getElementById("compareBody").innerHTML = rows.map(([label, fn]) => `
+          <tr>
+            <td class="py-2 px-3 font-medium text-[var(--muted-foreground)] whitespace-nowrap">${label}</td>
+            ${comparedItems.map(r => `<td class="py-2 px-3 font-mono tabular-nums">${fn(r)}</td>`).join("")}
+          </tr>
+        `).join("");
+      }
+
       // Full Catalog Table
+      const catalogTierKey = state.pricingTier === "custom" ? state.customRates.prepBase : state.pricingTier;
       document.getElementById("catalogBody").innerHTML = PRODUCTS.map(p => `
         <tr class="hover:bg-[var(--background)] transition-colors">
           <td class="py-2.5 px-3 font-medium whitespace-nowrap">${p.provider}</td>
@@ -1352,7 +1521,7 @@
           <td class="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap">${fmtNum(p.minCellsPerUnit)}–${fmtNum(p.maxCellsPerUnit)} / ${p.unitLabel}</td>
           <td class="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap">${Math.round(p.recoveryRate * 100)}%</td>
           <td class="py-2.5 px-3 whitespace-nowrap">${p.prepDays}d (~${p.handsOnHours}h active)</td>
-          <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${p.pricing[state.pricingTier].note}</td>
+          <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${p.pricing[catalogTierKey].note}</td>
         </tr>
       `).join("");
 
@@ -1372,9 +1541,16 @@
         steps.push({ phase: "Queue & Logistics", action: "Core facility intake, project scheduling & reagent allocation", handsOnHrs: 0, elapsedDays: 7.0, note: "Standard core submission backlog (+7.0d)" });
       }
 
+      const isCustom = state.pricingTier === "custom";
+      const baseTierKey = isCustom ? state.customRates.prepBase : state.pricingTier;
+      const dissocRate = isCustom ? state.customRates.dissocPerSample : (baseTierKey === "kit_only" ? 20 : 150);
+      const qcRate = isCustom ? state.customRates.qcPerSample : 45;
+      const bioRate = isCustom ? state.customRates.bioinfoPerSample : 75;
+      const effSeqRate = isCustom ? state.customRates.seqPerM : seqSpec.costPerM;
+
       // 2. Upstream Dissociation & Viability QC
       if (state.includeDissociation) {
-        steps.push({ phase: "Upstream Prep", action: "Solid tissue mincing, 37°C enzymatic digestion, mechanical dissociation & RBC lysis", handsOnHrs: 2.0, elapsedDays: 0.15, note: `${state.samples} sample(s) @ $${state.pricingTier === "kit_only" ? 20 : 150}/samp` });
+        steps.push({ phase: "Upstream Prep", action: "Solid tissue mincing, 37°C enzymatic digestion, mechanical dissociation & RBC lysis", handsOnHrs: 2.0, elapsedDays: 0.15, note: `${state.samples} sample(s) @ $${dissocRate}/samp` });
       }
       if (p.requiresFixation) {
         steps.push({ phase: "Upstream Prep", action: "Cell/nuclei counting (AO/PI) + fixation & permeabilization (bankable at -80°C up to 6 mo)", handsOnHrs: 0.8, elapsedDays: 0.20, note: `Target harvest ~${fmtNum(r.inputCellsTotal)} cells (@${Math.round(p.recoveryRate*100)}% capture)` });
@@ -1431,11 +1607,11 @@
       if (state.executionMode === "core_queue" && totalGb < seqSpec.minPoolGb) {
         steps.push({ phase: "Sequencing", action: `Flow-cell lane pooling wait (${Math.round(totalGb)} Gb < ${seqSpec.minPoolGb} Gb ${seqSpec.name} fill threshold)`, handsOnHrs: 0, elapsedDays: seqSpec.poolWaitDays, note: "Waits for shared lane mates unless buying full flow cell" });
       }
-      steps.push({ phase: "Sequencing", action: `Library pooling/denaturation & sequencing run on ${seqSpec.name} (~${Math.round(totalGb)} Gb / ${totalReadsM.toFixed(0)}M reads)`, handsOnHrs: 0.5, elapsedDays: r.seqDays, note: `${fmtNum(r.effectiveReadsPerCell)} reads/cell @ $${seqSpec.costPerM.toFixed(2)}/M = ${fmtMoney(r.seqCost)}` });
+      steps.push({ phase: "Sequencing", action: `Library pooling/denaturation & sequencing run on ${seqSpec.name} (~${Math.round(totalGb)} Gb / ${totalReadsM.toFixed(0)}M reads)`, handsOnHrs: 0.5, elapsedDays: r.seqDays, note: `${fmtNum(r.effectiveReadsPerCell)} reads/cell @ $${effSeqRate.toFixed(2)}/M = ${fmtMoney(r.seqCost)}` });
 
       // 5. Bioinformatics
       if (state.includeQcBioinfo) {
-        steps.push({ phase: "Bioinformatics", action: "FASTQ demultiplexing, barcode/UMI counting, ambient/doublet QC & UMAP matrix generation", handsOnHrs: 0.5, elapsedDays: r.bioDays, note: `Primary alignment ($75/samp = ${fmtMoney(state.samples * 75)})` });
+        steps.push({ phase: "Bioinformatics", action: "FASTQ demultiplexing, barcode/UMI counting, ambient/doublet QC & UMAP matrix generation", handsOnHrs: 0.5, elapsedDays: r.bioDays, note: `Primary alignment ($${bioRate}/samp = ${fmtMoney(state.samples * bioRate)})` });
       }
 
       return steps;
@@ -1445,6 +1621,13 @@
       const seqSpec = SEQUENCERS[state.sequencer];
       const totalReadsM = (state.cells * state.readsPerCell) / 1_000_000;
       const totalGb = totalReadsM * 0.15;
+
+      const isCustom = state.pricingTier === "custom";
+      const baseTierKey = isCustom ? state.customRates.prepBase : state.pricingTier;
+      const effSeqRate = isCustom ? state.customRates.seqPerM : seqSpec.costPerM;
+      const dissocRate = isCustom ? state.customRates.dissocPerSample : (baseTierKey === "kit_only" ? 20 : 150);
+      const qcRate = isCustom ? state.customRates.qcPerSample : 45;
+      const bioRate = isCustom ? state.customRates.bioinfoPerSample : 75;
 
       // Depth & Saturation Explorer
       const rNow = state.readsPerCell;
@@ -1526,7 +1709,7 @@
       document.getElementById("depthTableBody").innerHTML = depthTiers.map(t => {
         const sp = Math.round((t.r / (t.r + 25000)) * 100);
         const sh = Math.round((t.r / (t.r + 45000)) * 100);
-        const cost = ((state.cells * t.r) / 1e6) * seqSpec.costPerM;
+        const cost = ((state.cells * t.r) / 1e6) * effSeqRate;
         const active = Math.abs(t.r - rNow) <= 2500;
         return `
           <tr class="${active ? "bg-[var(--background)] font-medium" : ""}">
@@ -1546,15 +1729,15 @@
         </div>
         <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
           <strong class="text-[var(--foreground)]">2. Sequencing Cost:</strong>
-          <code>${fmtNum(state.cells)} cells × ${fmtNum(state.readsPerCell)} base reads/cell</code> (= <strong>${totalReadsM.toFixed(0)}M</strong> reads, ~${Math.round(totalGb)} Gb @ ~150 bp/read) × <strong>$${seqSpec.costPerM.toFixed(2)}/M</strong> on ${seqSpec.name} = <strong>${fmtMoney(totalReadsM * seqSpec.costPerM)}</strong>. Modality add-ons (5' VDJ or Surface Protein) add <strong>+4,000–5,000 reads/cell</strong>.
+          <code>${fmtNum(state.cells)} cells × ${fmtNum(state.readsPerCell)} base reads/cell</code> (= <strong>${totalReadsM.toFixed(0)}M</strong> reads, ~${Math.round(totalGb)} Gb @ ~150 bp/read) × <strong>$${effSeqRate.toFixed(2)}/M</strong> on ${seqSpec.name} = <strong>${fmtMoney(totalReadsM * effSeqRate)}</strong>. Modality add-ons (5' VDJ or Surface Protein) add <strong>+4,000–5,000 reads/cell</strong>.
         </div>
         <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
           <strong class="text-[var(--foreground)]">3. Upstream &amp; QC Add-Ons:</strong>
-          Solid tissue dissociation = <strong>${state.pricingTier === "kit_only" ? "$20" : "$150"}/sample</strong> (${state.includeDissociation ? "ON" : "OFF"}). Cell counting + 2× TapeStation QC = <strong>$45/sample</strong> and primary alignment = <strong>$75/sample</strong> (${state.includeQcBioinfo ? "ON" : "OFF"}).
+          Solid tissue dissociation = <strong>$${dissocRate}/sample</strong> (${state.includeDissociation ? "ON" : "OFF"}). Cell counting + 2× TapeStation QC = <strong>$${qcRate}/sample</strong> and primary alignment = <strong>$${bioRate}/sample</strong> (${state.includeQcBioinfo ? "ON" : "OFF"}).
         </div>
         <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
           <strong class="text-[var(--foreground)]">4. Pricing Tiers:</strong>
-          <em>Internal Core</em> uses published academic core fee schedules (KUMC, NCI Frederick, HMS); <em>External Core</em> reflects non-internal/industry core markups; <em>Kit-Only</em> flags upfront multi-reaction PO minimums when <code>packSize &gt; 1</code>.
+          ${isCustom ? `<em>Custom Institutional Rates:</em> using <strong>${state.customRates.prepBase.replace("_", " ")}</strong> baseline adjusted by <strong>${state.customRates.prepAdjPct >= 0 ? "+" : ""}${state.customRates.prepAdjPct}%</strong>.` : `<em>Internal Core</em> uses published academic core fee schedules (KUMC, NCI Frederick, HMS); <em>External Core</em> reflects non-internal/industry core markups; <em>Kit-Only</em> flags upfront multi-reaction PO minimums when <code>packSize &gt; 1</code>.`}
         </div>
       `;
 
@@ -1629,8 +1812,26 @@
       `;
     }
 
-    // Export CSV
+    // Export Results Menu & Actions
+    const exportMenuBtn = document.getElementById("exportMenuBtn");
+    const exportMenu = document.getElementById("exportMenu");
+    exportMenuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      exportMenu.classList.toggle("hidden");
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#exportMenu") && !e.target.closest("#exportMenuBtn")) {
+        exportMenu.classList.add("hidden");
+      }
+    });
+
+    document.getElementById("exportPdfBtn").addEventListener("click", () => {
+      exportMenu.classList.add("hidden");
+      window.print();
+    });
+
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      exportMenu.classList.add("hidden");
       const headers = ["Provider", "Product", "Units", "Config", "Target_Cells", "Input_Cells_Needed", "Recovery_Pct", "Est_Doublet_Pct", "Prep_Cost", "Seq_Cost", "Extra_QC_Dissoc_Cost", "Total_Cost", "Cost_Per_Cell", "Est_Days", "Hands_On_Hours", "Confidence"];
       const rows = lastEligible.map(r => [
         `"${r.product.provider}"`, `"${r.product.name}"`, r.units, `"${r.configNote}"`,
@@ -1649,8 +1850,39 @@
       URL.revokeObjectURL(url);
     });
 
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      exportMenu.classList.add("hidden");
+      const payload = {
+        parameters: { ...state },
+        sequencer: SEQUENCERS[state.sequencer],
+        eligibleOptions: lastEligible.map(r => ({
+          provider: r.product.provider,
+          product: r.product.name,
+          units: r.units,
+          config: r.configNote,
+          inputCellsNeeded: r.inputCellsTotal,
+          estDoubletPct: Number(r.estDoubletPct.toFixed(2)),
+          prepCost: Math.round(r.prepCost),
+          seqCost: Math.round(r.seqCost),
+          extraCost: Math.round(r.extraCost),
+          totalCost: Math.round(r.totalCost),
+          costPerCell: Number(r.costPerCell.toFixed(3)),
+          estDays: Number(r.totalDays.toFixed(2)),
+          handsOnHours: Number(r.handsOnTotalHours.toFixed(2))
+        }))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `scrna-estimate-${state.cells}cells.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
     // Copy Markdown Quote
     document.getElementById("copyMdBtn").addEventListener("click", async () => {
+      exportMenu.classList.add("hidden");
       const lines = [
         `### scRNA-Seq Estimate (${fmtNum(state.cells)} recovered cells, ${state.samples} samples, ${fmtNum(state.readsPerCell)} reads/cell, ${SEQUENCERS[state.sequencer].name})`,
         "",
@@ -1660,10 +1892,9 @@
       ];
       try {
         await navigator.clipboard.writeText(lines.join("\n"));
-        const btn = document.getElementById("copyMdBtn");
-        const prev = btn.textContent;
-        btn.textContent = "Copied!";
-        setTimeout(() => { btn.textContent = prev; }, 1600);
+        const prev = exportMenuBtn.innerHTML;
+        exportMenuBtn.textContent = "Copied Markdown!";
+        setTimeout(() => { exportMenuBtn.innerHTML = prev; }, 1600);
       } catch (_) {}
     });
 
@@ -1701,7 +1932,7 @@
       state.assayModality = pick("mod", ["3p_gex", "5p_vdj", "surface_protein", "full_length", "nuclei"], state.assayModality);
       state.species = pick("sp", ["human_mouse", "non_model"], state.species);
       state.sampleState = pick("pres", ["either", "fresh", "fixed"], state.sampleState);
-      state.pricingTier = pick("tier", ["internal_core", "external_core", "kit_only"], state.pricingTier);
+      state.pricingTier = pick("tier", ["internal_core", "external_core", "kit_only", "custom"], state.pricingTier);
       state.sequencer = pick("seq", Object.keys(SEQUENCERS), state.sequencer);
       state.executionMode = pick("mode", ["inhouse", "core_queue"], state.executionMode);
       if (q.has("dissoc")) state.includeDissociation = q.get("dissoc") === "1";
@@ -1814,6 +2045,18 @@
     });
 
     document.getElementById("optionCards").addEventListener("click", (e) => {
+      const cmpBtn = e.target.closest(".compare-toggle-btn");
+      if (cmpBtn) {
+        const id = cmpBtn.dataset.compare;
+        if (state.compareIds.includes(id)) {
+          state.compareIds = state.compareIds.filter(x => x !== id);
+        } else {
+          if (state.compareIds.length >= 4) state.compareIds.shift();
+          state.compareIds.push(id);
+        }
+        render();
+        return;
+      }
       const btn = e.target.closest(".inspect-steps-btn");
       if (!btn) return;
       state.selectedAssumptionProductId = btn.dataset.inspect;
@@ -1821,6 +2064,78 @@
       switchTab("assumptions");
       document.getElementById("tab-assumptions").scrollIntoView({ behavior: "smooth", block: "start" });
     });
+
+    document.getElementById("compareDrawer").addEventListener("click", (e) => {
+      const cmpBtn = e.target.closest(".compare-toggle-btn");
+      if (cmpBtn) {
+        const id = cmpBtn.dataset.compare;
+        state.compareIds = state.compareIds.filter(x => x !== id);
+        render();
+      }
+    });
+    document.getElementById("clearCompareBtn").addEventListener("click", () => {
+      state.compareIds = [];
+      render();
+    });
+
+    // Rare Population Power Calculator
+    const rareToggleBtn = document.getElementById("rareToggleBtn");
+    const rarePowerBox = document.getElementById("rarePowerBox");
+    const rareChevron = document.getElementById("rareChevron");
+    const rarePctInput = document.getElementById("rarePctInput");
+    const rareMinCellsInput = document.getElementById("rareMinCellsInput");
+    function updateRarePreview() {
+      const pct = Math.max(0.05, Math.min(100, Number(rarePctInput.value) || 1));
+      const minC = Math.max(1, Number(rareMinCellsInput.value) || 50);
+      const perSample = Math.ceil(minC / (pct / 100));
+      const total = Math.max(500, Math.min(5000000, perSample * state.samples));
+      document.getElementById("rarePreviewText").textContent = `${fmtNum(perSample)}/samp → ${fmtNum(total)} total`;
+      return total;
+    }
+    rareToggleBtn.addEventListener("click", () => {
+      const isHidden = rarePowerBox.classList.toggle("hidden");
+      rareChevron.textContent = isHidden ? "▸" : "▾";
+      updateRarePreview();
+    });
+    [rarePctInput, rareMinCellsInput].forEach(el => el.addEventListener("input", updateRarePreview));
+    document.getElementById("rareApplyBtn").addEventListener("click", () => {
+      const total = updateRarePreview();
+      state.cells = total;
+      cellsInput.value = total;
+      cellsSlider.value = cellsToSlider(total);
+      render();
+    });
+
+    // Custom Institution Rate Overrides
+    const customRatesPanel = document.getElementById("customRatesPanel");
+    function syncCustomRatesUI() {
+      customRatesPanel.classList.toggle("hidden", state.pricingTier !== "custom");
+      document.getElementById("customPrepBase").value = state.customRates.prepBase;
+      document.getElementById("customPrepAdjPct").value = state.customRates.prepAdjPct;
+      document.getElementById("customSeqPerM").value = state.customRates.seqPerM;
+      document.getElementById("customDissocCost").value = state.customRates.dissocPerSample;
+      document.getElementById("customQcCost").value = state.customRates.qcPerSample;
+      document.getElementById("customBioinfoCost").value = state.customRates.bioinfoPerSample;
+    }
+    document.getElementById("pricingTier").addEventListener("change", () => {
+      if (state.pricingTier === "custom") {
+        state.customRates.seqPerM = SEQUENCERS[state.sequencer].costPerM;
+      }
+      syncCustomRatesUI();
+      render();
+    });
+    document.getElementById("customPrepBase").addEventListener("change", (e) => { state.customRates.prepBase = e.target.value; render(); });
+    document.getElementById("customPrepAdjPct").addEventListener("input", (e) => { state.customRates.prepAdjPct = Number(e.target.value) || 0; render(); });
+    document.getElementById("customSeqPerM").addEventListener("input", (e) => { state.customRates.seqPerM = Math.max(0, Number(e.target.value) || 0); render(); });
+    document.getElementById("customDissocCost").addEventListener("input", (e) => { state.customRates.dissocPerSample = Math.max(0, Number(e.target.value) || 0); render(); });
+    document.getElementById("customQcCost").addEventListener("input", (e) => { state.customRates.qcPerSample = Math.max(0, Number(e.target.value) || 0); render(); });
+    document.getElementById("customBioinfoCost").addEventListener("input", (e) => { state.customRates.bioinfoPerSample = Math.max(0, Number(e.target.value) || 0); render(); });
+    document.getElementById("resetCustomRatesBtn").addEventListener("click", () => {
+      state.customRates = { prepBase: "internal_core", prepAdjPct: 0, seqPerM: SEQUENCERS[state.sequencer].costPerM, dissocPerSample: 150, qcPerSample: 45, bioinfoPerSample: 75 };
+      syncCustomRatesUI();
+      render();
+    });
+    syncCustomRatesUI();
 
     render();
   </script>
