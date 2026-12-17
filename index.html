@@ -42,6 +42,29 @@
     .tabular-nums {
       font-variant-numeric: tabular-nums;
     }
+    .info-tip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      color: var(--muted-foreground);
+      font-size: 11px;
+      font-weight: 600;
+      font-style: normal;
+      line-height: 1;
+      cursor: help;
+      flex-shrink: 0;
+      vertical-align: middle;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .info-tip:hover, .info-tip:focus-visible {
+      border-color: var(--primary);
+      color: var(--primary);
+      outline: none;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-6">
@@ -77,8 +100,11 @@
 
         <!-- Target Recovered Cells -->
         <div class="space-y-1.5 min-w-0">
-          <div class="flex items-center justify-between text-xs">
-            <label for="cellsInput" class="font-medium text-[var(--muted-foreground)]">Target Recovered Cells</label>
+          <div class="flex items-center justify-between text-xs gap-1">
+            <label for="cellsInput" class="font-medium text-[var(--muted-foreground)] flex items-center gap-1.5">
+              <span>Target Recovered Cells</span>
+              <button type="button" class="info-tip" data-tip="Final number of single cells you want in your sequencing dataset after capture losses. The required live harvest count is higher based on each platform's capture efficiency." aria-label="Target Recovered Cells info">i</button>
+            </label>
             <span id="cellsDisplay" class="font-mono font-semibold tabular-nums">40,000 cells</span>
           </div>
           <input id="cellsSlider" type="range" min="0" max="1000" step="1" value="413" class="w-full" />
@@ -98,8 +124,11 @@
 
         <!-- Sample Count -->
         <div class="space-y-1.5 min-w-0">
-          <div class="flex items-center justify-between text-xs">
-            <label for="samplesInput" class="font-medium text-[var(--muted-foreground)]">Number of Samples</label>
+          <div class="flex items-center justify-between text-xs gap-1">
+            <label for="samplesInput" class="font-medium text-[var(--muted-foreground)] flex items-center gap-1.5">
+              <span>Number of Samples</span>
+              <button type="button" class="info-tip" data-tip="Distinct biological donors, tissues, or drug conditions. Determines whether samples can be multiplexed together or require separate lanes/kits." aria-label="Number of Samples info">i</button>
+            </label>
             <span id="cellsPerSampleDisplay" class="font-mono tabular-nums text-[var(--muted-foreground)]">10,000 / sample</span>
           </div>
           <input id="samplesSlider" type="range" min="1" max="96" step="1" value="4" class="w-full" />
@@ -112,8 +141,11 @@
 
         <!-- Sequencing Depth -->
         <div class="space-y-1.5 min-w-0">
-          <div class="flex items-center justify-between text-xs">
-            <label for="readsSlider" class="font-medium text-[var(--muted-foreground)]">Base GEX Depth</label>
+          <div class="flex items-center justify-between text-xs gap-1">
+            <label for="readsSlider" class="font-medium text-[var(--muted-foreground)] flex items-center gap-1.5">
+              <span>Base GEX Depth</span>
+              <button type="button" class="info-tip" data-tip="Target sequencing reads per cell for gene expression. 20k–25k suffices for standard clustering; 35k–50k+ improves detection of lowly expressed genes and transcription factors." aria-label="Base GEX Depth info">i</button>
+            </label>
             <span id="readsDisplay" class="font-mono font-semibold tabular-nums">25,000 reads/cell</span>
           </div>
           <input id="readsSlider" type="range" min="10000" max="100000" step="5000" value="25000" class="w-full" />
@@ -127,7 +159,10 @@
         <!-- Modality & Species -->
         <div class="grid grid-cols-2 gap-2 min-w-0">
           <div class="space-y-1.5 min-w-0">
-            <label for="assayModality" class="block text-xs font-medium text-[var(--muted-foreground)]">Assay Modality</label>
+            <label for="assayModality" class="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <span>Assay Modality</span>
+              <button type="button" class="info-tip" data-tip="Transcriptomic assay type. 5' + TCR/BCR and Surface Protein add +4k–5k extra reads/cell on top of Base GEX Depth." aria-label="Assay Modality info">i</button>
+            </label>
             <select id="assayModality" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
               <option value="3p_gex">3' Gene Expression</option>
               <option value="5p_vdj">5' GEX + TCR/BCR</option>
@@ -137,7 +172,10 @@
             </select>
           </div>
           <div class="space-y-1.5 min-w-0">
-            <label for="species" class="block text-xs font-medium text-[var(--muted-foreground)]">Species</label>
+            <label for="species" class="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <span>Species</span>
+              <button type="button" class="info-tip" data-tip="Probe-based fixed assays (like 10x Flex) only support Human and Mouse. Rat or non-model organisms require poly-dT or random-hexamer chemistries." aria-label="Species info">i</button>
+            </label>
             <select id="species" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
               <option value="human_mouse">Human / Mouse</option>
               <option value="non_model">Rat / Non-Model</option>
@@ -148,7 +186,10 @@
         <!-- Sample State & Pricing Tier -->
         <div class="grid grid-cols-2 gap-2 min-w-0">
           <div class="space-y-1.5 min-w-0">
-            <label for="sampleState" class="block text-xs font-medium text-[var(--muted-foreground)]">Preservation</label>
+            <label for="sampleState" class="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <span>Preservation</span>
+              <button type="button" class="info-tip" data-tip="Fresh runs require live cells loaded immediately. Fixed workflows stabilize cells/nuclei at -80°C for up to 6 months to batch staggered collections." aria-label="Preservation info">i</button>
+            </label>
             <select id="sampleState" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
               <option value="either">Any (Fresh or Fixed)</option>
               <option value="fresh">Fresh / Live Only</option>
@@ -156,7 +197,10 @@
             </select>
           </div>
           <div class="space-y-1.5 min-w-0">
-            <label for="pricingTier" class="block text-xs font-medium text-[var(--muted-foreground)]">Pricing Basis</label>
+            <label for="pricingTier" class="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <span>Pricing Basis</span>
+              <button type="button" class="info-tip" data-tip="Internal Core uses academic core fee sheets; External Core adds outside/industry surcharges; Kit-Only estimates DIY reagents and flags multi-reaction pack minimums." aria-label="Pricing Basis info">i</button>
+            </label>
             <select id="pricingTier" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
               <option value="internal_core">Internal Core</option>
               <option value="external_core">External Core</option>
@@ -168,7 +212,10 @@
         <!-- Sequencer & Turnaround -->
         <div class="grid grid-cols-2 gap-2 min-w-0">
           <div class="space-y-1.5 min-w-0">
-            <label for="sequencer" class="block text-xs font-medium text-[var(--muted-foreground)]">Sequencer</label>
+            <label for="sequencer" class="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <span>Sequencer</span>
+              <button type="button" class="info-tip" data-tip="Sets sequencing cost per million reads ($0.24–$2.50/M), flow-cell run duration, and shared-lane pooling threshold in Core Queue mode." aria-label="Sequencer info">i</button>
+            </label>
             <select id="sequencer" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
               <option value="novaseq_x">NovaSeq X ($1.00/M)</option>
               <option value="aviti">Element AVITI ($1.45/M)</option>
@@ -177,7 +224,10 @@
             </select>
           </div>
           <div class="space-y-1.5 min-w-0">
-            <label for="executionMode" class="block text-xs font-medium text-[var(--muted-foreground)]">Execution Mode</label>
+            <label for="executionMode" class="flex items-center gap-1 text-xs font-medium text-[var(--muted-foreground)]">
+              <span>Execution Mode</span>
+              <button type="button" class="info-tip" data-tip="In-House assumes immediate start. Core Queue adds +7 days core facility backlog plus flow-cell pooling wait when total output is below flow-cell fill thresholds." aria-label="Execution Mode info">i</button>
+            </label>
             <select id="executionMode" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
               <option value="inhouse">In-House / Fast Core</option>
               <option value="core_queue">Core Queue (+7d + Pooling)</option>
@@ -191,14 +241,17 @@
         <label class="flex items-center gap-2 cursor-pointer">
           <input id="includeDissociation" type="checkbox" class="accent-[var(--primary)]" />
           <span>Solid tissue dissociation (+2h prep, +$150 core / +$20 DIY per sample)</span>
+          <button type="button" class="info-tip" data-tip="Adds mechanical mincing, 37°C enzymatic digestion, and RBC lysis before cell counting. Leave unchecked for PBMCs or ready single-cell suspensions." aria-label="Tissue dissociation info">i</button>
         </label>
         <label class="flex items-center gap-2 cursor-pointer">
           <input id="includeQcBioinfo" type="checkbox" checked class="accent-[var(--primary)]" />
           <span>Include Cell/TapeStation QC ($45/samp) &amp; Primary Alignment ($75/samp)</span>
+          <button type="button" class="info-tip" data-tip="Covers viability cell counting + 2× Agilent TapeStation/Bioanalyzer runs ($45/samp) and FASTQ alignment/UMI matrix generation ($75/samp)." aria-label="QC and Alignment info">i</button>
         </label>
         <label class="flex items-center gap-2 cursor-pointer">
           <input id="allowSampleSplitting" type="checkbox" class="accent-[var(--primary)]" />
           <span>Allow splitting 1 sample across multiple pooled units</span>
+          <button type="button" class="info-tip" data-tip="Off: keeps each sample intact inside one unit unless its cell count exceeds unit max. On: splits/pools samples across multi-plex units to minimize total kits/cartridges." aria-label="Allow sample splitting info">i</button>
         </label>
       </div>
     </section>
@@ -1148,7 +1201,10 @@
           <div class="text-xs text-[var(--success)] mt-0.5 truncate">${bestValue ? bestValue.product.name : "No eligible match"}</div>
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
-          <div class="text-xs text-[var(--muted-foreground)]">Best Cost / Recovered Cell</div>
+          <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
+            <span>Best Cost / Recovered Cell</span>
+            <button type="button" class="info-tip" data-tip="Total estimated budget (library prep + sequencing + QC/dissociation) divided by target recovered cells. Harvest count below accounts for capture loss." aria-label="Cost per cell info">i</button>
+          </div>
           <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${bestValue ? "$" + bestValue.costPerCell.toFixed(2) : "—"}</div>
           <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${bestValue ? `Need ~${fmtNum(bestValue.inputCellsTotal)} input cells` : "—"}</div>
         </div>
@@ -1158,7 +1214,10 @@
           <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${fastest ? `${fastest.product.name} (${fastest.handsOnTotalHours.toFixed(1)}h active)` : "—"}</div>
         </div>
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
-          <div class="text-xs text-[var(--muted-foreground)]">Sequencing Portion</div>
+          <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
+            <span>Sequencing Portion</span>
+            <button type="button" class="info-tip" data-tip="Sequencing cost for the lowest-cost eligible option on your selected sequencer, including any modality add-on reads (like 5' VDJ or surface proteins)." aria-label="Sequencing portion info">i</button>
+          </div>
           <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${fmtMoney(seqCostOnly)}</div>
           <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${SEQUENCERS[state.sequencer].name}</div>
         </div>
@@ -1403,7 +1462,10 @@
 
       document.getElementById("depthKpis").innerHTML = `
         <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-          <div class="text-xs text-[var(--muted-foreground)]">Est. Sequencing Saturation</div>
+          <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1">
+            <span>Est. Sequencing Saturation</span>
+            <button type="button" class="info-tip" data-tip="1 - (Unique UMIs / Mapped Reads). Measures how thoroughly you've sampled the library's unique molecules before hitting duplicate reads." aria-label="Sequencing saturation info">i</button>
+          </div>
           <div class="text-base font-semibold font-mono tabular-nums mt-0.5">${satPrim.toFixed(0)}% <span class="text-xs font-normal text-[var(--muted-foreground)]">primary / ${satHigh.toFixed(0)}% cell line</span></div>
           <div class="text-xs text-[var(--muted-foreground)] mt-0.5">Fraction of library UMIs already seen</div>
         </div>
@@ -1761,6 +1823,62 @@
     });
 
     render();
+  </script>
+
+  <div id="tipPop" role="tooltip" class="hidden fixed z-50 max-w-xs px-3 py-2 rounded-lg text-xs leading-relaxed shadow-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] pointer-events-none"></div>
+  <script>
+    (function setupTooltips() {
+      const pop = document.getElementById("tipPop");
+      let activeBtn = null;
+
+      function showTip(btn) {
+        const text = btn.getAttribute("data-tip");
+        if (!text) return;
+        activeBtn = btn;
+        pop.textContent = text;
+        pop.classList.remove("hidden");
+        const rect = btn.getBoundingClientRect();
+        const popRect = pop.getBoundingClientRect();
+        let left = rect.left + rect.width / 2 - popRect.width / 2;
+        left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, left));
+        let top = rect.top - popRect.height - 8;
+        if (top < 8) top = rect.bottom + 8;
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+      }
+
+      function hideTip() {
+        activeBtn = null;
+        pop.classList.add("hidden");
+      }
+
+      document.addEventListener("mouseover", (e) => {
+        const btn = e.target.closest(".info-tip");
+        if (btn) showTip(btn);
+      });
+      document.addEventListener("mouseout", (e) => {
+        if (e.target.closest(".info-tip")) hideTip();
+      });
+      document.addEventListener("focusin", (e) => {
+        const btn = e.target.closest(".info-tip");
+        if (btn) showTip(btn);
+      });
+      document.addEventListener("focusout", (e) => {
+        if (e.target.closest(".info-tip")) hideTip();
+      });
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest(".info-tip");
+        if (btn) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (activeBtn === btn) hideTip();
+          else showTip(btn);
+        } else if (activeBtn) {
+          hideTip();
+        }
+      });
+      window.addEventListener("scroll", hideTip, true);
+    })();
   </script>
 </body>
 </html>
