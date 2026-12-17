@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Single-Cell RNA-Seq Cost & Turnaround Calculator (V2)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0b0f17;
+      --foreground: #f1f5f9;
+      --card: #131a26;
+      --border: #253042;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #3b82f6;
+      --chart-2: #10b981;
+      --chart-3: #f59e0b;
+      --chart-4: #a855f7;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f8fafc;
+        --foreground: #0f172a;
+        --card: #ffffff;
+        --border: #e2e8f0;
+        --muted-foreground: #64748b;
+        --primary: #2563eb;
+        --primary-foreground: #ffffff;
+        --success: #16a34a;
+        --warning: #d97706;
+        --error: #dc2626;
+      }
+    }
+    input[type="range"] {
+      accent-color: var(--primary);
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5 min-w-0">
+
+    <!-- Header -->
+    <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">
+          <span>scRNA-seq Planner</span>
+          <span>•</span>
+          <span>V2 (9 Providers / 18 Products)</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight mt-1">Single-Cell Cost & Turnaround Calculator</h1>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1">
+          Compare library prep, upstream dissociation & QC, sequencing cost, input-cell requirements, and end-to-end time-to-results.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <button data-preset="5000,1" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">5k Pilot</button>
+        <button data-preset="20000,4" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">20k (4 samp)</button>
+        <button data-preset="100000,8" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">100k (8 samp)</button>
+        <button data-preset="1000000,48" class="preset-btn px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">1M (48 samp)</button>
+        <button id="exportCsvBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">Export CSV</button>
+        <button id="copyMdBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">Copy Markdown</button>
+      </div>
+    </header>
+
+    <!-- Controls Grid -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+        <!-- Target Recovered Cells -->
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex items-center justify-between text-xs">
+            <label for="cellsInput" class="font-medium text-[var(--muted-foreground)]">Target Recovered Cells</label>
+            <span id="cellsDisplay" class="font-mono font-semibold tabular-nums">40,000 cells</span>
+          </div>
+          <input id="cellsSlider" type="range" min="1000" max="1500000" step="1000" value="40000" class="w-full" />
+          <div class="flex items-center gap-2">
+            <input id="cellsInput" type="number" min="500" max="5000000" step="500" value="40000"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono tabular-nums focus:outline-none focus:border-[var(--primary)]" />
+            <span class="text-xs text-[var(--muted-foreground)] shrink-0">cells</span>
+          </div>
+        </div>
+
+        <!-- Sample Count -->
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex items-center justify-between text-xs">
+            <label for="samplesInput" class="font-medium text-[var(--muted-foreground)]">Number of Samples</label>
+            <span id="cellsPerSampleDisplay" class="font-mono tabular-nums text-[var(--muted-foreground)]">10,000 / sample</span>
+          </div>
+          <input id="samplesSlider" type="range" min="1" max="96" step="1" value="4" class="w-full" />
+          <div class="flex items-center gap-2">
+            <input id="samplesInput" type="number" min="1" max="384" step="1" value="4"
+              class="w-full px-2.5 py-1.5 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono tabular-nums focus:outline-none focus:border-[var(--primary)]" />
+            <span class="text-xs text-[var(--muted-foreground)] shrink-0">samples</span>
+          </div>
+        </div>
+
+        <!-- Sequencing Depth -->
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex items-center justify-between text-xs">
+            <label for="readsSlider" class="font-medium text-[var(--muted-foreground)]">Base GEX Depth</label>
+            <span id="readsDisplay" class="font-mono font-semibold tabular-nums">25,000 reads/cell</span>
+          </div>
+          <input id="readsSlider" type="range" min="10000" max="100000" step="5000" value="25000" class="w-full" />
+          <div class="flex justify-between text-xs text-[var(--muted-foreground)] font-mono tabular-nums">
+            <span>Base reads: <strong id="totalReadsDisplay" class="text-[var(--foreground)]">1.00B</strong></span>
+            <span>~<span id="totalGbDisplay">150</span> Gb</span>
+          </div>
+        </div>
+
+        <!-- Modality & Species -->
+        <div class="grid grid-cols-2 gap-2 min-w-0">
+          <div class="space-y-1.5 min-w-0">
+            <label for="assayModality" class="block text-xs font-medium text-[var(--muted-foreground)]">Assay Modality</label>
+            <select id="assayModality" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="3p_gex">3' Gene Expression</option>
+              <option value="5p_vdj">5' GEX + TCR/BCR</option>
+              <option value="surface_protein">GEX + Surface Protein</option>
+              <option value="full_length">Full-Length / Isoforms</option>
+              <option value="nuclei">Single-Nuclei (snRNA)</option>
+            </select>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <label for="species" class="block text-xs font-medium text-[var(--muted-foreground)]">Species</label>
+            <select id="species" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="human_mouse">Human / Mouse</option>
+              <option value="non_model">Rat / Non-Model</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Sample State & Pricing Tier -->
+        <div class="grid grid-cols-2 gap-2 min-w-0">
+          <div class="space-y-1.5 min-w-0">
+            <label for="sampleState" class="block text-xs font-medium text-[var(--muted-foreground)]">Preservation</label>
+            <select id="sampleState" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="either">Any (Fresh or Fixed)</option>
+              <option value="fresh">Fresh / Live Only</option>
+              <option value="fixed">Fixed / Banked</option>
+            </select>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <label for="pricingTier" class="block text-xs font-medium text-[var(--muted-foreground)]">Pricing Basis</label>
+            <select id="pricingTier" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="internal_core">Internal Core</option>
+              <option value="external_core">External Core</option>
+              <option value="kit_only">Kit-Only (DIY)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Sequencer & Turnaround -->
+        <div class="grid grid-cols-2 gap-2 min-w-0">
+          <div class="space-y-1.5 min-w-0">
+            <label for="sequencer" class="block text-xs font-medium text-[var(--muted-foreground)]">Sequencer</label>
+            <select id="sequencer" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="novaseq_x">NovaSeq X ($1.00/M)</option>
+              <option value="aviti">Element AVITI ($1.45/M)</option>
+              <option value="nextseq">NextSeq 2000 ($2.50/M)</option>
+              <option value="ultima">Ultima UG ($0.24/M)</option>
+            </select>
+          </div>
+          <div class="space-y-1.5 min-w-0">
+            <label for="executionMode" class="block text-xs font-medium text-[var(--muted-foreground)]">Execution Mode</label>
+            <select id="executionMode" class="w-full px-2 py-2 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="inhouse">In-House / Fast Core</option>
+              <option value="core_queue">Core Queue (+7d + Pooling)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Options Row -->
+      <div class="pt-3 border-t border-[var(--border)] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="includeDissociation" type="checkbox" class="accent-[var(--primary)]" />
+          <span>Solid tissue dissociation (+2h prep, +$150 core / +$20 DIY per sample)</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="includeQcBioinfo" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span>Include Cell/TapeStation QC ($45/samp) &amp; Primary Alignment ($75/samp)</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="allowSampleSplitting" type="checkbox" class="accent-[var(--primary)]" />
+          <span>Allow splitting 1 sample across multiple pooled units</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Summary KPI Strip -->
+    <section id="kpiStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+
+    <!-- Tabs -->
+    <div class="flex items-center gap-2 border-b border-[var(--border)] overflow-x-auto whitespace-nowrap text-xs">
+      <button data-tab="recommendations" class="tab-btn px-3 py-2 font-medium border-b-2 border-[var(--primary)] text-[var(--foreground)]">Product Options &amp; Costs</button>
+      <button data-tab="timeline" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Prep &amp; Time-to-Results</button>
+      <button data-tab="catalog" class="tab-btn px-3 py-2 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Full Provider Catalog (18 SKUs)</button>
+    </div>
+
+    <!-- Tab 1: Product Recommendations & Cost Chart -->
+    <section id="tab-recommendations" class="space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold">Total Estimated Cost Breakdown</h2>
+          <div class="flex flex-wrap items-center gap-4 text-xs text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-1)"></span>Library Prep / Kit</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-2)"></span>Sequencing</span>
+            <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-4)"></span>Dissociation, QC &amp; Bioinfo</span>
+          </div>
+        </div>
+        <div id="costChart" class="space-y-2.5"></div>
+      </div>
+
+      <div id="optionCards" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- Tab 2: Sample Prep & Time-to-Results -->
+    <section id="tab-timeline" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">End-to-End Timeline for Your Sample Size</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Accounts for queue/flow-cell pooling wait, tissue dissociation/fixation, batching, sequencer run, and alignment.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-3)"></span>Queue &amp; Pooling</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-1)"></span>Wet-Lab Prep</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-2)"></span>Sequencing Run</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:var(--chart-4)"></span>QC &amp; Alignment</span>
+          </div>
+        </div>
+        <div id="timelineBars" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Full Provider & Product Catalog -->
+    <section id="tab-catalog" class="hidden">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <div class="p-4 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold">Complete scRNA-seq Provider &amp; Product Reference</h2>
+          <span class="text-xs text-[var(--muted-foreground)]">Verified core rate sheets &amp; vendor benchmarks (2024–2026)</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="py-2.5 px-3 font-medium">Provider</th>
+                <th class="py-2.5 px-3 font-medium">Product</th>
+                <th class="py-2.5 px-3 font-medium">Modalities</th>
+                <th class="py-2.5 px-3 font-medium">Capacity / Unit</th>
+                <th class="py-2.5 px-3 font-medium">Capture %</th>
+                <th class="py-2.5 px-3 font-medium">Prep Time</th>
+                <th class="py-2.5 px-3 font-medium">Reference Pricing</th>
+              </tr>
+            </thead>
+            <tbody id="catalogBody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Methodology & Caveats Footer -->
+    <footer class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 text-xs text-[var(--muted-foreground)] space-y-1.5">
+      <div class="font-medium text-[var(--foreground)]">Methodology &amp; Verification Notes</div>
+      <p>
+        • <strong>Pricing Sources:</strong> 10x GEM-X (KUMC &amp; NCI Frederick core schedules; GovSci federal catalog PN <code>1000695</code>), Illumina PIPseq (NCI Frederick core + GovSci T10/T100 kit list), Parse Evercode (HMS internal core + academic distributor ranges; Penta quote-only directional), ScaleBio QuantumScale (IBT CAS GeneCore EUR→USD), BD Rhapsody (composite core capture + WTA prep), Takara ICELL8, SeekGene SeekOne DD, Honeycomb HIVE, MGI DNBelab C4/C-TaiM 4 (~$1,400/sample service benchmark incl. seq; isolated prep shown here for apples-to-apples comparison).
+      </p>
+      <p>
+        • <strong>Input Cells vs. Recovered Cells:</strong> Target cell counts refer to <em>recovered</em> cells in your final dataset. Harvest counts shown on each card divide by typical platform capture efficiency (e.g., ~80% for 10x GEM-X, ~65–75% for Parse v4/PIPseq, ~50–60% for Scale/MGI/HIVE).
+      </p>
+    </footer>
+
+  </div>
+
+  <script>
+    const SEQUENCERS = {
+      novaseq_x: { name: "Illumina NovaSeq X",    costPerM: 1.00, runHoursBase: 24, throughputGbPerHr: 120, minPoolGb: 300, poolWaitDays: 4.0 },
+      aviti:     { name: "Element AVITI",         costPerM: 1.45, runHoursBase: 38, throughputGbPerHr: 20,  minPoolGb: 100, poolWaitDays: 2.0 },
+      nextseq:   { name: "Illumina NextSeq 2000", costPerM: 2.50, runHoursBase: 28, throughputGbPerHr: 15,  minPoolGb: 50,  poolWaitDays: 1.0 },
+      ultima:    { name: "Ultima UG 100",         costPerM: 0.24, runHoursBase: 20, throughputGbPerHr: 200, minPoolGb: 500, poolWaitDays: 5.0 },
+    };
+
+    // Pricing schema: { setupFee, firstUnitCost, addlUnitCost, packSize, note }
+    const PRODUCTS = [
+      {
+        id: "10x_gemx_3p",
+        provider: "10x Genomics",
+        name: "Chromium GEM-X 3' v4",
+        chemistry: "Droplet microfluidics (poly-dT)",
+        modalities: ["3p_gex", "surface_protein", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 500,
+        maxCellsPerUnit: 20000,
+        maxCellsTotal: 640000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 8,
+        unitLabel: "lane",
+        recoveryRate: 0.80,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.4 },
+        extraReadsPerCell: { surface_protein: 5000 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 2488, addlUnitCost: 2192, packSize: 1, note: "KUMC internal core ($2,488 1st lane, $2,192 add'l)" },
+          external_core: { setupFee: 0, firstUnitCost: 3857, addlUnitCost: 3398, packSize: 1, note: "KUMC external core ($3,857 1st lane, $3,398 add'l)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 1650, addlUnitCost: 1650, packSize: 4, note: "~$1,650/lane amortized (4- or 16-rxn kit purchase)" }
+        },
+        handsOnHours: 6.0,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Gold-standard fresh 3' capture, up to ~80% recovery, Cell Ranger ecosystem",
+        confidence: "High (Core)"
+      },
+      {
+        id: "10x_gemx_5p",
+        provider: "10x Genomics",
+        name: "Chromium GEM-X 5' v3 (+ VDJ)",
+        chemistry: "Droplet microfluidics 5' + TCR/BCR enrichment",
+        modalities: ["5p_vdj", "surface_protein", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 500,
+        maxCellsPerUnit: 20000,
+        maxCellsTotal: 640000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 8,
+        unitLabel: "lane",
+        recoveryRate: 0.80,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.4 },
+        extraReadsPerCell: { "5p_vdj": 5000, surface_protein: 5000 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 2600, addlUnitCost: 2303, packSize: 1, note: "KUMC/NCI 5' + $111 V(D)J enrichment (~$2,136–$2,600)" },
+          external_core: { setupFee: 0, firstUnitCost: 4079, addlUnitCost: 3620, packSize: 1, note: "External core 5' + $222 V(D)J enrichment" },
+          kit_only:      { setupFee: 0, firstUnitCost: 2006, addlUnitCost: 2006, packSize: 4, note: "GovSci PN 1000695 4-rxn 5' kit $8,023 (~$2,006/rxn; VDJ extra)" }
+        },
+        handsOnHours: 6.5,
+        prepDays: 2.5,
+        prepHoursExtraPerBatch: 2.5,
+        bioinfoDays: 0.6,
+        bestFor: "Immune profiling with paired TCR/BCR V(D)J clonotypes + 5' GEX",
+        confidence: "High (Core & List)"
+      },
+      {
+        id: "10x_gemx_ocm",
+        provider: "10x Genomics",
+        name: "GEM-X 4-plex OCM (16-sample kit)",
+        chemistry: "On-Chip Multiplexing (4 samples/channel)",
+        modalities: ["3p_gex", "5p_vdj", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 2000,
+        maxCellsPerUnit: 20000,
+        maxCellsTotal: 320000,
+        maxSamplesPerUnit: 4,
+        unitsPerBatch: 4,
+        unitLabel: "4-plex channel",
+        recoveryRate: 0.78,
+        doubletModel: { type: "ocm_4plex", ratePer1k: 0.4 },
+        extraReadsPerCell: { "5p_vdj": 5000 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 2900, addlUnitCost: 2900, packSize: 1, note: "Est. internal 4-plex channel (~$725–$1,095/sample)" },
+          external_core: { setupFee: 0, firstUnitCost: 4400, addlUnitCost: 4400, packSize: 1, note: "NCI/core 4-plex channel (~$1,100–$1,774/sample)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 1660, addlUnitCost: 1660, packSize: 4, note: "~$415/sample at 16-sample scale (8-rxn starter ~$4,300)" }
+        },
+        handsOnHours: 4.5,
+        prepDays: 1.5,
+        prepHoursExtraPerBatch: 1.5,
+        bioinfoDays: 0.5,
+        bestFor: "Cutting 10x per-sample cost for 4–16 fresh samples (~5k cells/sample)",
+        confidence: "High (Core)"
+      },
+      {
+        id: "10x_gemx_flex",
+        provider: "10x Genomics",
+        name: "Chromium GEM-X Flex (16-plex)",
+        chemistry: "Fixed probe hybridization (Human & Mouse)",
+        modalities: ["3p_gex", "surface_protein", "nuclei"],
+        speciesSupport: ["human_mouse"], // probe-based!
+        sampleSupport: ["fixed", "fresh"],
+        requiresFixation: true,
+        minCellsPerUnit: 10000,
+        maxCellsPerUnit: 320000,
+        maxCellsTotal: 2560000,
+        maxSamplesPerUnit: 16,
+        unitsPerBatch: 4,
+        unitLabel: "16-plex channel",
+        recoveryRate: 0.75,
+        doubletModel: { type: "linear_per_1k_per_sub", ratePer1k: 0.4 },
+        extraReadsPerCell: { surface_protein: 4000 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 9200, addlUnitCost: 8800, packSize: 1, note: "16-plex batch ~$8,800–$9,200 (~$550–$600/sample)" },
+          external_core: { setupFee: 0, firstUnitCost: 14800, addlUnitCost: 14000, packSize: 1, note: "16-plex external core ~$14k–$14.8k (~$900/sample)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 6800, addlUnitCost: 6800, packSize: 1, note: "Estimated Flex 16-plex probe + GEM reagent pool" }
+        },
+        handsOnHours: 5.5,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.6,
+        bestFor: "Fixed human/mouse cohorts with high sensitivity & overnight probe hyb",
+        confidence: "High (Core)"
+      },
+      {
+        id: "scale_quantum",
+        provider: "10x Genomics (ScaleBio)",
+        name: "QuantumScale Combinatorial",
+        chemistry: "Pre-loaded microwell quantum barcoding",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fixed", "fresh"],
+        requiresFixation: true,
+        minCellsPerUnit: 20000,
+        maxCellsPerUnit: 168000,
+        maxCellsTotal: 4000000,
+        maxSamplesPerUnit: 24,
+        unitsPerBatch: 1,
+        unitLabel: "168k kit",
+        recoveryRate: 0.55,
+        doubletModel: { type: "fixed_cap", baseRate: 4.0 },
+        pricing: {
+          internal_core: { setupFee: 500, firstUnitCost: 12600, addlUnitCost: 12600, packSize: 1, note: "IBT CAS Med 168k (~$12,600 / €11,648); Small 84k ~$10,500" },
+          external_core: { setupFee: 800, firstUnitCost: 15800, addlUnitCost: 15800, packSize: 1, note: "Estimated external core QuantumScale 168k run" },
+          kit_only:      { setupFee: 0, firstUnitCost: 10500, addlUnitCost: 10500, packSize: 1, note: "Directional reagent estimate (quote-only US; <$0.01/cell at XL)" }
+        },
+        handsOnHours: 4.0,
+        prepDays: 1.5,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.75,
+        bestFor: "Instrument-free combinatorial barcoding with >75% fewer washes vs classic sci",
+        confidence: "Medium (EU Core)"
+      },
+      {
+        id: "parse_mini",
+        provider: "Parse Biosciences (QIAGEN)",
+        name: "Evercode WT Mini",
+        chemistry: "Split-pool combinatorial barcoding (fixed)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fixed", "fresh"],
+        requiresFixation: true,
+        minCellsPerUnit: 1000,
+        maxCellsPerUnit: 10000,
+        maxCellsTotal: 10000,
+        maxSamplesPerUnit: 12,
+        unitsPerBatch: 1,
+        unitLabel: "Mini kit",
+        recoveryRate: 0.70,
+        doubletModel: { type: "fixed_cap", baseRate: 2.5 },
+        pricing: {
+          internal_core: { setupFee: 800, firstUnitCost: 5800, addlUnitCost: 5800, packSize: 1, note: "Core range ~$5,000–$6,000 kit + core setup" },
+          external_core: { setupFee: 1200, firstUnitCost: 7000, addlUnitCost: 7000, packSize: 1, note: "Estimated external core Mini run" },
+          kit_only:      { setupFee: 0, firstUnitCost: 5800, addlUnitCost: 5800, packSize: 1, note: "Core/distributor reference ~$5,000–$6,400/kit" }
+        },
+        handsOnHours: 4.0,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 0,
+        bioinfoDays: 0.5,
+        bestFor: "Pilot studies up to 10k fixed cells across 1–12 samples (65–89% v4 retention)",
+        confidence: "Medium (Core)"
+      },
+      {
+        id: "parse_wt",
+        provider: "Parse Biosciences (QIAGEN)",
+        name: "Evercode WT (or TCR)",
+        chemistry: "Split-pool combinatorial barcoding (fixed)",
+        modalities: ["3p_gex", "5p_vdj", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fixed", "fresh"],
+        requiresFixation: true,
+        minCellsPerUnit: 10000,
+        maxCellsPerUnit: 100000,
+        maxCellsTotal: 200000,
+        maxSamplesPerUnit: 48,
+        unitsPerBatch: 1,
+        unitLabel: "WT kit",
+        recoveryRate: 0.65,
+        doubletModel: { type: "fixed_cap", baseRate: 2.5 },
+        extraReadsPerCell: { "5p_vdj": 5000 },
+        pricing: {
+          internal_core: { setupFee: 1035, firstUnitCost: 15126, addlUnitCost: 15126, packSize: 1, note: "HMS internal core ($15,126 + $1,035 setup; TCR module extra)" },
+          external_core: { setupFee: 1500, firstUnitCost: 19500, addlUnitCost: 19500, packSize: 1, note: "External core 100k-cell WT estimate" },
+          kit_only:      { setupFee: 0, firstUnitCost: 12500, addlUnitCost: 12500, packSize: 1, note: "Core reference ~$12,500–$15,000/kit (quote-gated)" }
+        },
+        handsOnHours: 4.5,
+        prepDays: 2.5,
+        prepHoursExtraPerBatch: 3.0,
+        bioinfoDays: 0.75,
+        bestFor: "Up to 48 banked samples / 100k cells (+ full-length TCR option), zero hardware",
+        confidence: "Medium (Core)"
+      },
+      {
+        id: "parse_mega",
+        provider: "Parse Biosciences (QIAGEN)",
+        name: "Evercode WT Mega",
+        chemistry: "Split-pool combinatorial barcoding (fixed)",
+        modalities: ["3p_gex", "5p_vdj", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fixed", "fresh"],
+        requiresFixation: true,
+        minCellsPerUnit: 50000,
+        maxCellsPerUnit: 1000000,
+        maxCellsTotal: 2000000,
+        maxSamplesPerUnit: 384,
+        unitsPerBatch: 1,
+        unitLabel: "Mega kit",
+        recoveryRate: 0.65,
+        doubletModel: { type: "fixed_cap", baseRate: 2.8 },
+        extraReadsPerCell: { "5p_vdj": 5000 },
+        pricing: {
+          internal_core: { setupFee: 1500, firstUnitCost: 24500, addlUnitCost: 24500, packSize: 1, note: "Core ref ~$21,000+ kit + processing" },
+          external_core: { setupFee: 2200, firstUnitCost: 31000, addlUnitCost: 31000, packSize: 1, note: "External core 1M-cell Mega estimate" },
+          kit_only:      { setupFee: 0, firstUnitCost: 21000, addlUnitCost: 21000, packSize: 1, note: "Core reference ~$21,000+/kit (quote-gated)" }
+        },
+        handsOnHours: 6.0,
+        prepDays: 3.0,
+        prepHoursExtraPerBatch: 4.0,
+        bioinfoDays: 1.5,
+        bestFor: "100k–1M cell screens across up to 384 conditions with <3% doublets",
+        confidence: "Medium (Core)"
+      },
+      {
+        id: "parse_penta",
+        provider: "Parse Biosciences (QIAGEN)",
+        name: "Evercode WT Penta",
+        chemistry: "Split-pool combinatorial barcoding (fixed)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fixed", "fresh"],
+        requiresFixation: true,
+        minCellsPerUnit: 500000,
+        maxCellsPerUnit: 5000000,
+        maxCellsTotal: 5000000,
+        maxSamplesPerUnit: 384,
+        unitsPerBatch: 1,
+        unitLabel: "Penta kit",
+        recoveryRate: 0.65,
+        doubletModel: { type: "fixed_cap", baseRate: 3.0 },
+        pricing: {
+          internal_core: { setupFee: 2500, firstUnitCost: 55000, addlUnitCost: 55000, packSize: 1, note: "Directional estimate (quote-only enterprise tier)" },
+          external_core: { setupFee: 3500, firstUnitCost: 68000, addlUnitCost: 68000, packSize: 1, note: "Directional estimate (quote-only enterprise tier)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 48000, addlUnitCost: 48000, packSize: 1, note: "Directional estimate (Parse/QIAGEN quote required)" }
+        },
+        handsOnHours: 7.5,
+        prepDays: 3.0,
+        prepHoursExtraPerBatch: 5.0,
+        bioinfoDays: 2.5,
+        bestFor: "Multi-million-cell AI perturbation & atlas builds (up to 5M cells)",
+        confidence: "Low (Directional)"
+      },
+      {
+        id: "illumina_t2",
+        provider: "Illumina (PIPseq)",
+        name: "Single Cell 3' RNA Prep T2",
+        chemistry: "Particle-templated partitions (vortexer)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 500,
+        maxCellsPerUnit: 4000,
+        maxCellsTotal: 32000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 8,
+        unitLabel: "T2 rxn",
+        recoveryRate: 0.65,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.8 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 324, addlUnitCost: 324, packSize: 1, note: "NCI internal core ($324/sample)" },
+          external_core: { setupFee: 0, firstUnitCost: 648, addlUnitCost: 648, packSize: 1, note: "NCI external core ($648/sample)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 420, addlUnitCost: 420, packSize: 8, note: "Est. ~$420/rxn (8-rxn T2 kit)" }
+        },
+        handsOnHours: 4.5,
+        prepDays: 1.8,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Ultra-low-cost small pilots (2k–4k cells/sample), zero microfluidics",
+        confidence: "High (NCI Core)"
+      },
+      {
+        id: "illumina_t10",
+        provider: "Illumina (PIPseq)",
+        name: "Single Cell 3' RNA Prep T10",
+        chemistry: "Particle-templated partitions (vortexer)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 2000,
+        maxCellsPerUnit: 12000,
+        maxCellsTotal: 96000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 8,
+        unitLabel: "T10 rxn",
+        recoveryRate: 0.65,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.6 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 692, addlUnitCost: 692, packSize: 1, note: "NCI internal core ($692/sample)" },
+          external_core: { setupFee: 0, firstUnitCost: 1384, addlUnitCost: 1384, packSize: 1, note: "NCI external core ($1,384/sample)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 720, addlUnitCost: 720, packSize: 8, note: "GovSci PN 20135691 8-rxn T10 kit $5,756 (~$720/rxn)" }
+        },
+        handsOnHours: 4.5,
+        prepDays: 1.8,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Cost-efficient ~10k-cell samples with only a benchtop vortexer",
+        confidence: "High (NCI & List)"
+      },
+      {
+        id: "illumina_t20",
+        provider: "Illumina (PIPseq)",
+        name: "Single Cell 3' RNA Prep T20",
+        chemistry: "Particle-templated partitions (vortexer)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 8000,
+        maxCellsPerUnit: 25000,
+        maxCellsTotal: 200000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 4,
+        unitLabel: "T20 rxn",
+        recoveryRate: 0.55,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.3 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 954, addlUnitCost: 954, packSize: 1, note: "NCI internal core ($954/sample)" },
+          external_core: { setupFee: 0, firstUnitCost: 1908, addlUnitCost: 1908, packSize: 1, note: "NCI external core ($1,908/sample)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 1200, addlUnitCost: 1200, packSize: 4, note: "Est. ~$1,200/rxn (4-rxn T20 kit)" }
+        },
+        handsOnHours: 5.0,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 2.5,
+        bioinfoDays: 0.6,
+        bestFor: "20k+ live cells/sample without microfluidic hardware",
+        confidence: "High (NCI Core)"
+      },
+      {
+        id: "illumina_t100",
+        provider: "Illumina (PIPseq)",
+        name: "Single Cell 3' RNA Prep T100",
+        chemistry: "Particle-templated partitions (vortexer)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 25000,
+        maxCellsPerUnit: 100000,
+        maxCellsTotal: 1000000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 2,
+        unitLabel: "T100 rxn",
+        recoveryRate: 0.55,
+        doubletModel: { type: "fixed_cap", baseRate: 6.0 },
+        pricing: {
+          internal_core: { setupFee: 0, firstUnitCost: 3369, addlUnitCost: 3369, packSize: 1, note: "NCI internal core ($3,369 per 100k rxn)" },
+          external_core: { setupFee: 0, firstUnitCost: 6738, addlUnitCost: 6738, packSize: 1, note: "NCI external core ($6,738 per 100k rxn)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 4030, addlUnitCost: 4030, packSize: 2, note: "GovSci PN 20135693 2-rxn T100 kit $8,059 (~$4,030/rxn)" }
+        },
+        handsOnHours: 5.5,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 3.0,
+        bioinfoDays: 1.0,
+        bestFor: "Massive single-sample capture (100k cells/rxn) in a tube",
+        confidence: "High (NCI & List)"
+      },
+      {
+        id: "bd_rhapsody",
+        provider: "BD Biosciences",
+        name: "BD Rhapsody WTA",
+        chemistry: "Gravity microwell cartridge + magnetic beads",
+        modalities: ["3p_gex", "5p_vdj", "surface_protein", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 500,
+        maxCellsPerUnit: 20000,
+        maxCellsTotal: 160000,
+        maxSamplesPerUnit: 12,
+        unitsPerBatch: 2,
+        unitLabel: "cartridge",
+        recoveryRate: 0.65,
+        doubletModel: { type: "optical", baseRate: 1.5 },
+        extraReadsPerCell: { "5p_vdj": 5000, surface_protein: 5000 },
+        pricing: {
+          internal_core: { setupFee: 300, firstUnitCost: 1100, addlUnitCost: 1100, packSize: 1, note: "Core capture ($250–$350) + WTA prep ($500–$750) + reagents" },
+          external_core: { setupFee: 500, firstUnitCost: 1950, addlUnitCost: 1950, packSize: 1, note: "External core cartridge + WTA prep estimate" },
+          kit_only:      { setupFee: 0, firstUnitCost: 950, addlUnitCost: 950, packSize: 4, note: "Estimated cartridge + WTA reagent cost per run" }
+        },
+        handsOnHours: 5.5,
+        prepDays: 1.5,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Fragile cells (neutrophils/granulocytes) + optical QC + AbSeq proteins",
+        confidence: "Medium (Core Composite)"
+      },
+      {
+        id: "honeycomb_hive",
+        provider: "Honeycomb Bio",
+        name: "HIVE CLX",
+        chemistry: "Picowell capture device (ambient/frozen storage)",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh", "fixed"],
+        requiresFixation: false,
+        minCellsPerUnit: 500,
+        maxCellsPerUnit: 15000,
+        maxCellsTotal: 120000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 4,
+        unitLabel: "HIVE device",
+        recoveryRate: 0.55,
+        doubletModel: { type: "fixed_cap", baseRate: 2.5 },
+        pricing: {
+          internal_core: { setupFee: 400, firstUnitCost: 1350, addlUnitCost: 1350, packSize: 1, note: "Capture + processing bundle (~$1,350/sample est.)" },
+          external_core: { setupFee: 600, firstUnitCost: 1850, addlUnitCost: 1850, packSize: 1, note: "External core HIVE processing estimate" },
+          kit_only:      { setupFee: 0, firstUnitCost: 1150, addlUnitCost: 1150, packSize: 4, note: "Distributor packs ~$5k–$14k" }
+        },
+        handsOnHours: 4.5,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 1.5,
+        bioinfoDays: 0.5,
+        bestFor: "Remote clinics shipping fragile primary cells frozen inside capture wells",
+        confidence: "Medium (Bundle)"
+      },
+      {
+        id: "takara_icell8",
+        provider: "Takara Bio",
+        name: "ICELL8 cx SMART-Seq",
+        chemistry: "5,184-nanowell imaging + full-length SMART",
+        modalities: ["3p_gex", "full_length", "5p_vdj"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 200,
+        maxCellsPerUnit: 1500,
+        maxCellsTotal: 6000,
+        maxSamplesPerUnit: 8,
+        unitsPerBatch: 1,
+        unitLabel: "chip",
+        recoveryRate: 0.40,
+        doubletModel: { type: "optical", baseRate: 0.8 },
+        pricing: {
+          internal_core: { setupFee: 350, firstUnitCost: 1450, addlUnitCost: 1450, packSize: 1, note: "Chip ($750–$900) + SMART reagents + core fee" },
+          external_core: { setupFee: 500, firstUnitCost: 2200, addlUnitCost: 2200, packSize: 1, note: "External core ICELL8 full-length run" },
+          kit_only:      { setupFee: 0, firstUnitCost: 1200, addlUnitCost: 1200, packSize: 1, note: "Chip + reagent estimate per ~1,500-cell run" }
+        },
+        handsOnHours: 5.0,
+        prepDays: 1.5,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Full-length transcript isoforms & microscopy-verified singlets (<1% doublets)",
+        confidence: "Medium (Chip + Est.)"
+      },
+      {
+        id: "seekgene_dd",
+        provider: "SeekGene",
+        name: "SeekOne DD 3'/5'",
+        chemistry: "Digital droplet microfluidics",
+        modalities: ["3p_gex", "5p_vdj", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 500,
+        maxCellsPerUnit: 12000,
+        maxCellsTotal: 96000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 8,
+        unitLabel: "channel",
+        recoveryRate: 0.65,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.3 },
+        extraReadsPerCell: { "5p_vdj": 5000 },
+        pricing: {
+          internal_core: { setupFee: 400, firstUnitCost: 1250, addlUnitCost: 1250, packSize: 1, note: "Est. core run (€6k–€8k 8-rxn kit)" },
+          external_core: { setupFee: 600, firstUnitCost: 1750, addlUnitCost: 1750, packSize: 1, note: "Est. external core run" },
+          kit_only:      { setupFee: 0, firstUnitCost: 950, addlUnitCost: 950, packSize: 8, note: "~€5,999–€7,999 per 8-rxn kit (~$850–$1,100/rxn)" }
+        },
+        handsOnHours: 6.0,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Cost-competitive droplet 3'/5' + multiomic extensions (ATAC/Methylation)",
+        confidence: "Medium (Distributor)"
+      },
+      {
+        id: "mgi_dnbelabc4",
+        provider: "MGI / Complete Genomics",
+        name: "DNBelab C4 / C-TaiM 4",
+        chemistry: "Negative-pressure droplet microfluidics",
+        modalities: ["3p_gex", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 2000,
+        maxCellsPerUnit: 20000,
+        maxCellsTotal: 160000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 4,
+        unitLabel: "channel",
+        recoveryRate: 0.55,
+        doubletModel: { type: "linear_per_1k", ratePer1k: 0.4 },
+        pricing: {
+          internal_core: { setupFee: 200, firstUnitCost: 950, addlUnitCost: 950, packSize: 1, note: "Directional prep est. (service benchmark ~$1,400/sample incl. seq)" },
+          external_core: { setupFee: 350, firstUnitCost: 1350, addlUnitCost: 1350, packSize: 1, note: "Directional external prep est. (quote-only US)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 750, addlUnitCost: 750, packSize: 4, note: "Directional 4-rxn V3 kit est. (quote required)" }
+        },
+        handsOnHours: 3.5,
+        prepDays: 1.0,
+        prepHoursExtraPerBatch: 1.5,
+        bioinfoDays: 0.5,
+        bestFor: "Fastest 1-day (6–8h) droplet prep + portable handheld/4-channel hardware",
+        confidence: "Low (Service Bench)"
+      },
+      {
+        id: "singleron_gexscope",
+        provider: "Singleron",
+        name: "GEXSCOPE Microwell",
+        chemistry: "Gentle SCOPE-chip microwells",
+        modalities: ["3p_gex", "5p_vdj", "full_length", "nuclei"],
+        speciesSupport: ["human_mouse", "non_model"],
+        sampleSupport: ["fresh"],
+        requiresFixation: false,
+        minCellsPerUnit: 1500,
+        maxCellsPerUnit: 20000,
+        maxCellsTotal: 120000,
+        maxSamplesPerUnit: 1,
+        unitsPerBatch: 4,
+        unitLabel: "chip",
+        recoveryRate: 0.60,
+        doubletModel: { type: "fixed_cap", baseRate: 3.5 },
+        extraReadsPerCell: { "5p_vdj": 5000 },
+        pricing: {
+          internal_core: { setupFee: 400, firstUnitCost: 1550, addlUnitCost: 1550, packSize: 1, note: "Directional core estimate (quote-only)" },
+          external_core: { setupFee: 600, firstUnitCost: 2250, addlUnitCost: 2250, packSize: 1, note: "Directional external estimate (quote-only)" },
+          kit_only:      { setupFee: 0, firstUnitCost: 1300, addlUnitCost: 1300, packSize: 4, note: "Directional kit estimate (distributor quote)" }
+        },
+        handsOnHours: 5.5,
+        prepDays: 2.0,
+        prepHoursExtraPerBatch: 2.0,
+        bioinfoDays: 0.5,
+        bestFor: "Low-shear tissue microwells + full-length MobiuScope & microbial options",
+        confidence: "Low (Directional)"
+      }
+    ];
+
+    const state = {
+      cells: 40000,
+      samples: 4,
+      readsPerCell: 25000,
+      assayModality: "3p_gex",
+      species: "human_mouse",
+      sampleState: "either",
+      pricingTier: "internal_core",
+      sequencer: "novaseq_x",
+      executionMode: "inhouse",
+      includeDissociation: false,
+      includeQcBioinfo: true,
+      allowSampleSplitting: false,
+      activeTab: "recommendations"
+    };
+
+    const fmtMoney = (n) => "$" + Math.round(n).toLocaleString("en-US");
+    const fmtNum = (n) => Math.round(n).toLocaleString("en-US");
+
+    function computeUnits(p, cells, samples, allowSplit) {
+      const cellsPerSample = cells / samples;
+      if (p.maxSamplesPerUnit === 1) {
+        const unitsPerSample = Math.ceil(cellsPerSample / p.maxCellsPerUnit);
+        return {
+          units: samples * unitsPerSample,
+          configNote: unitsPerSample > 1 ? `${unitsPerSample} ${p.unitLabel}s/sample` : `1 sample/${p.unitLabel}`
+        };
+      }
+      if (allowSplit || cellsPerSample > p.maxCellsPerUnit) {
+        const units = Math.max(Math.ceil(cells / p.maxCellsPerUnit), Math.ceil(samples / p.maxSamplesPerUnit));
+        return {
+          units,
+          configNote: cellsPerSample > p.maxCellsPerUnit ? `Split across ${units} ${p.unitLabel}s` : `Pooled across ${units} ${p.unitLabel}s`
+        };
+      }
+      const maxWholeByCells = Math.floor(p.maxCellsPerUnit / cellsPerSample);
+      const samplesPerUnit = Math.min(p.maxSamplesPerUnit, Math.max(1, maxWholeByCells));
+      const units = Math.ceil(samples / samplesPerUnit);
+      return {
+        units,
+        configNote: `${samplesPerUnit} sample${samplesPerUnit > 1 ? "s" : ""}/${p.unitLabel}`
+      };
+    }
+
+    function evaluateProduct(p) {
+      const { cells, samples, readsPerCell, assayModality, species, sampleState, pricingTier, sequencer, executionMode, includeDissociation, includeQcBioinfo, allowSampleSplitting } = state;
+      const cellsPerSample = cells / samples;
+
+      if (sampleState !== "either" && !p.sampleSupport.includes(sampleState)) {
+        return { eligible: false, product: p, reason: `Requires ${p.sampleSupport.join(" or ")} samples` };
+      }
+      if (!p.modalities.includes(assayModality)) {
+        return { eligible: false, product: p, reason: `Does not support selected modality` };
+      }
+      if (!p.speciesSupport.includes(species)) {
+        return { eligible: false, product: p, reason: `Human & Mouse probe panel only` };
+      }
+      if (cells > p.maxCellsTotal) {
+        return { eligible: false, product: p, reason: `Exceeds ${fmtNum(p.maxCellsTotal)} cell ceiling` };
+      }
+      if (p.maxSamplesPerUnit === 1 && cellsPerSample < p.minCellsPerUnit) {
+        return { eligible: false, product: p, reason: `< ${fmtNum(p.minCellsPerUnit)} cells/sample minimum` };
+      }
+
+      const { units, configNote } = computeUnits(p, cells, samples, allowSampleSplitting);
+      const avgCellsPerUnit = cells / units;
+      if (avgCellsPerUnit < p.minCellsPerUnit) {
+        return { eligible: false, product: p, reason: `Under-loaded (${fmtNum(avgCellsPerUnit)} < ${fmtNum(p.minCellsPerUnit)} min/${p.unitLabel})` };
+      }
+
+      const tier = p.pricing[pricingTier];
+      const prepCost = tier.setupFee + tier.firstUnitCost + Math.max(0, units - 1) * tier.addlUnitCost;
+      const packCount = Math.ceil(units / tier.packSize);
+      const upfrontPoCost = (pricingTier === "kit_only" && tier.packSize > 1 && units < packCount * tier.packSize)
+        ? packCount * tier.packSize * tier.addlUnitCost
+        : null;
+
+      const extraReads = p.extraReadsPerCell?.[assayModality] ?? 0;
+      const effectiveReadsPerCell = readsPerCell + extraReads;
+      const totalReadsM = (cells * effectiveReadsPerCell) / 1_000_000;
+      const seqSpec = SEQUENCERS[sequencer];
+      const seqCost = totalReadsM * seqSpec.costPerM;
+
+      const dissocCost = includeDissociation ? samples * (pricingTier === "kit_only" ? 20 : 150) : 0;
+      const qcBioCost = includeQcBioinfo ? samples * (45 + 75) : 0;
+      const extraCost = dissocCost + qcBioCost;
+      const totalCost = prepCost + seqCost + extraCost;
+      const costPerCell = totalCost / cells;
+
+      // Recovery-adjusted input cells
+      const inputCellsTotal = Math.ceil(cells / p.recoveryRate);
+      const inputCellsPerSample = Math.ceil(cellsPerSample / p.recoveryRate);
+
+      // Dynamic doublet rate
+      let estDoubletPct = 3.0;
+      if (p.doubletModel.type === "linear_per_1k") {
+        estDoubletPct = (avgCellsPerUnit / 1000) * p.doubletModel.ratePer1k;
+      } else if (p.doubletModel.type === "ocm_4plex") {
+        // Intra-sample undetectable doublets scale with cells per sub-well; total lane multiplets scale with lane load
+        const subWellsUsed = Math.min(samples, p.maxSamplesPerUnit);
+        estDoubletPct = ((avgCellsPerUnit / subWellsUsed) / 1000) * p.doubletModel.ratePer1k;
+      } else if (p.doubletModel.type === "linear_per_1k_per_sub") {
+        const subWellsUsed = Math.min(samples, p.maxSamplesPerUnit);
+        estDoubletPct = ((avgCellsPerUnit / subWellsUsed) / 1000) * p.doubletModel.ratePer1k;
+      } else {
+        estDoubletPct = p.doubletModel.baseRate;
+      }
+
+      // Timeline math (days)
+      const totalGb = totalReadsM * 0.15;
+      const baseQueue = executionMode === "core_queue" ? 7.0 : 0.0;
+      const poolingWait = (executionMode === "core_queue" && totalGb < seqSpec.minPoolGb) ? seqSpec.poolWaitDays : 0.0;
+      const queueDays = baseQueue + poolingWait;
+
+      const dissocDays = includeDissociation ? 0.15 : 0.0;
+      const fixationDays = p.requiresFixation ? 0.20 : 0.0;
+      const batchFactor = Math.max(0, Math.ceil(units / p.unitsPerBatch) - 1);
+      const wetLabDays = dissocDays + fixationDays + p.prepDays + batchFactor * 0.5;
+
+      const seqDays = Math.max(1.0, (seqSpec.runHoursBase + (totalGb / seqSpec.throughputGbPerHr)) / 24.0);
+      const bioDays = p.bioinfoDays + (cells >= 500000 ? 0.75 : 0);
+      const totalDays = queueDays + wetLabDays + seqDays + bioDays;
+      const handsOnTotalHours = p.handsOnHours + (includeDissociation ? 1.5 : 0) + batchFactor * p.prepHoursExtraPerBatch;
+
+      return {
+        eligible: true,
+        product: p,
+        units,
+        configNote,
+        prepCost,
+        seqCost,
+        extraCost,
+        totalCost,
+        costPerCell,
+        upfrontPoCost,
+        packCount,
+        inputCellsTotal,
+        inputCellsPerSample,
+        estDoubletPct,
+        effectiveReadsPerCell,
+        handsOnTotalHours,
+        queueDays,
+        wetLabDays,
+        seqDays,
+        bioDays,
+        totalDays
+      };
+    }
+
+    let lastEligible = [];
+
+    function syncUrl() {
+      const params = new URLSearchParams({
+        cells: state.cells,
+        samples: state.samples,
+        reads: state.readsPerCell,
+        mod: state.assayModality,
+        sp: state.species,
+        pres: state.sampleState,
+        tier: state.pricingTier,
+        seq: state.sequencer,
+        mode: state.executionMode,
+        dissoc: state.includeDissociation ? 1 : 0,
+        qc: state.includeQcBioinfo ? 1 : 0,
+        split: state.allowSampleSplitting ? 1 : 0
+      });
+      try {
+        history.replaceState(null, "", "?" + params.toString());
+      } catch (_) {}
+    }
+
+    function doubletBadge(pct) {
+      if (pct <= 3.0) return `<span class="px-1.5 py-0.5 rounded text-xs font-mono" style="color:var(--success); border:1px solid var(--border)">~${pct.toFixed(1)}% doublets</span>`;
+      if (pct <= 6.0) return `<span class="px-1.5 py-0.5 rounded text-xs font-mono" style="color:var(--warning); border:1px solid var(--border)">~${pct.toFixed(1)}% doublets</span>`;
+      return `<span class="px-1.5 py-0.5 rounded text-xs font-mono" style="color:var(--error); border:1px solid var(--border)">⚠ ~${pct.toFixed(1)}% doublets</span>`;
+    }
+
+    function render() {
+      syncUrl();
+
+      document.getElementById("cellsDisplay").textContent = `${fmtNum(state.cells)} cells`;
+      document.getElementById("cellsPerSampleDisplay").textContent = `${fmtNum(Math.round(state.cells / state.samples))} / sample`;
+      document.getElementById("readsDisplay").textContent = `${fmtNum(state.readsPerCell)} reads/cell`;
+
+      const totalReads = state.cells * state.readsPerCell;
+      const totalReadsLabel = totalReads >= 1e9 ? `${(totalReads / 1e9).toFixed(2)}B` : `${(totalReads / 1e6).toFixed(0)}M`;
+      document.getElementById("totalReadsDisplay").textContent = totalReadsLabel;
+      document.getElementById("totalGbDisplay").textContent = Math.round((totalReads / 1e6) * 0.15).toLocaleString("en-US");
+
+      const results = PRODUCTS.map(evaluateProduct);
+      const eligible = results.filter(r => r.eligible).sort((a, b) => a.totalCost - b.totalCost);
+      const ineligible = results.filter(r => !r.eligible);
+      lastEligible = eligible;
+
+      const bestValue = eligible[0];
+      const fastest = [...eligible].sort((a, b) => a.totalDays - b.totalDays)[0];
+      const seqCostOnly = eligible[0]?.seqCost ?? ((totalReads / 1e6) * SEQUENCERS[state.sequencer].costPerM);
+
+      // KPI Strip
+      document.getElementById("kpiStrip").innerHTML = `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Lowest Est. Total Cost</div>
+          <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${bestValue ? fmtMoney(bestValue.totalCost) : "—"}</div>
+          <div class="text-xs text-[var(--success)] mt-0.5 truncate">${bestValue ? bestValue.product.name : "No eligible match"}</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Best Cost / Recovered Cell</div>
+          <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${bestValue ? "$" + bestValue.costPerCell.toFixed(2) : "—"}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${bestValue ? `Need ~${fmtNum(bestValue.inputCellsTotal)} input cells` : "—"}</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Fastest Time to Results</div>
+          <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${fastest ? fastest.totalDays.toFixed(1) + " days" : "—"}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">${fastest ? `${fastest.product.name} (${fastest.handsOnTotalHours.toFixed(1)}h active)` : "—"}</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Sequencing Portion</div>
+          <div class="text-lg sm:text-xl font-semibold tabular-nums mt-0.5">${fmtMoney(seqCostOnly)}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${SEQUENCERS[state.sequencer].name}</div>
+        </div>
+      `;
+
+      // Cost Chart
+      const chartEl = document.getElementById("costChart");
+      if (eligible.length === 0) {
+        chartEl.innerHTML = `<div class="text-xs text-[var(--muted-foreground)] py-4">No product matches all filters. Try adjusting sample preservation, modality, or total cell count.</div>`;
+      } else {
+        const maxCost = Math.max(...eligible.map(r => r.totalCost));
+        chartEl.innerHTML = eligible.map((r, idx) => {
+          const prepPct = (r.prepCost / maxCost) * 100;
+          const seqPct = (r.seqCost / maxCost) * 100;
+          const extPct = (r.extraCost / maxCost) * 100;
+          return `
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-medium truncate">
+                  ${idx === 0 ? "★ " : ""}${r.product.provider.split(" (")[0]} — ${r.product.name}
+                  <span class="text-[var(--muted-foreground)] font-normal">(${r.units} × ${r.product.unitLabel}, ${r.configNote})</span>
+                </span>
+                <span class="font-mono tabular-nums font-medium">${fmtMoney(r.totalCost)} <span class="text-[var(--muted-foreground)] font-normal">($${r.costPerCell.toFixed(2)}/cell)</span></span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--background)] overflow-hidden flex border border-[var(--border)]">
+                <div style="width:${prepPct}%; background:var(--chart-1)" title="Prep: ${fmtMoney(r.prepCost)}"></div>
+                <div style="width:${seqPct}%; background:var(--chart-2)" title="Seq: ${fmtMoney(r.seqCost)}"></div>
+                <div style="width:${extPct}%; background:var(--chart-4)" title="Dissoc/QC/Bioinfo: ${fmtMoney(r.extraCost)}"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Option Cards
+      const cardsEl = document.getElementById("optionCards");
+      cardsEl.innerHTML = eligible.map((r, idx) => {
+        const p = r.product;
+        const isBest = idx === 0;
+        const isFastest = fastest && fastest.product.id === p.id;
+        return `
+          <div class="bg-[var(--card)] border ${isBest ? "border-[var(--primary)]" : "border-[var(--border)]"} rounded-xl p-4 space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-xs text-[var(--muted-foreground)]">${p.provider}</div>
+                  <h3 class="text-sm font-semibold">${p.name}</h3>
+                </div>
+                <div class="flex flex-wrap gap-1 justify-end">
+                  ${isBest ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Lowest Cost</span>` : ""}
+                  ${isFastest ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--border)]">Fastest</span>` : ""}
+                  ${doubletBadge(r.estDoubletPct)}
+                </div>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)]">${p.bestFor}</p>
+              <div class="grid grid-cols-3 gap-2 pt-1.5 text-xs border-t border-[var(--border)]">
+                <div>
+                  <div class="text-[var(--muted-foreground)]">Total Cost</div>
+                  <div class="font-mono font-semibold tabular-nums">${fmtMoney(r.totalCost)}</div>
+                </div>
+                <div>
+                  <div class="text-[var(--muted-foreground)]">Sizing</div>
+                  <div class="font-mono tabular-nums">${r.units} × ${p.unitLabel}</div>
+                </div>
+                <div>
+                  <div class="text-[var(--muted-foreground)]">Time to Results</div>
+                  <div class="font-mono tabular-nums">${r.totalDays.toFixed(1)} days</div>
+                </div>
+              </div>
+              <div class="text-xs bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 flex flex-wrap justify-between gap-2">
+                <span>Harvest: <strong>~${fmtNum(r.inputCellsTotal)}</strong> cells (${fmtNum(r.inputCellsPerSample)}/samp @ ${Math.round(p.recoveryRate*100)}% capture)</span>
+                ${p.requiresFixation ? `<span class="text-[var(--muted-foreground)]">Bankable (-80°C)</span>` : `<span class="text-[var(--muted-foreground)]">Live-cell run</span>`}
+              </div>
+              ${r.upfrontPoCost ? `<div class="text-xs text-[var(--warning)]">Note: Kit-only pack minimum (${r.packCount} × ${p.pricing[state.pricingTier].packSize}-rxn kit) requires ~${fmtMoney(r.upfrontPoCost)} upfront PO.</div>` : ""}
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] flex flex-wrap justify-between gap-1">
+              <span>Prep: <strong>${fmtMoney(r.prepCost)}</strong> (${r.handsOnTotalHours.toFixed(1)}h hands-on) • Seq: <strong>${fmtMoney(r.seqCost)}</strong></span>
+              <span>${p.confidence}</span>
+            </div>
+          </div>
+        `;
+      }).join("") + (ineligible.length ? `
+        <div class="md:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">Filtered Out for Current Parameters (${ineligible.length})</div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            ${ineligible.map(r => `<span class="px-2.5 py-1 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]"><strong>${r.product.name}:</strong> ${r.reason}</span>`).join("")}
+          </div>
+        </div>
+      ` : "");
+
+      // Timeline Bars
+      const timelineEl = document.getElementById("timelineBars");
+      if (eligible.length === 0) {
+        timelineEl.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Adjust inputs to view turnaround timelines.</div>`;
+      } else {
+        const sortedTime = [...eligible].sort((a, b) => a.totalDays - b.totalDays);
+        const maxDays = Math.max(...sortedTime.map(r => r.totalDays));
+        timelineEl.innerHTML = sortedTime.map(r => {
+          const qPct = (r.queueDays / maxDays) * 100;
+          const wPct = (r.wetLabDays / maxDays) * 100;
+          const sPct = (r.seqDays / maxDays) * 100;
+          const bPct = (r.bioDays / maxDays) * 100;
+          return `
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-medium">${r.product.provider.split(" (")[0]} — ${r.product.name}</span>
+                <span class="font-mono tabular-nums">
+                  <strong>${r.totalDays.toFixed(1)}d total</strong>
+                  <span class="text-[var(--muted-foreground)]">(${r.handsOnTotalHours.toFixed(1)}h hands-on • ${r.wetLabDays.toFixed(1)}d prep • ${r.seqDays.toFixed(1)}d seq${r.queueDays > 0 ? ` • ${r.queueDays.toFixed(1)}d queue` : ""})</span>
+                </span>
+              </div>
+              <div class="w-full h-3.5 rounded-full bg-[var(--background)] overflow-hidden flex border border-[var(--border)]">
+                <div style="width:${qPct}%; background:var(--chart-3)" title="Queue & Pooling: ${r.queueDays.toFixed(1)}d"></div>
+                <div style="width:${wPct}%; background:var(--chart-1)" title="Wet-lab prep: ${r.wetLabDays.toFixed(1)}d"></div>
+                <div style="width:${sPct}%; background:var(--chart-2)" title="Sequencing: ${r.seqDays.toFixed(1)}d"></div>
+                <div style="width:${bPct}%; background:var(--chart-4)" title="QC & alignment: ${r.bioDays.toFixed(1)}d"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Full Catalog Table
+      document.getElementById("catalogBody").innerHTML = PRODUCTS.map(p => `
+        <tr class="hover:bg-[var(--background)] transition-colors">
+          <td class="py-2.5 px-3 font-medium whitespace-nowrap">${p.provider}</td>
+          <td class="py-2.5 px-3 whitespace-nowrap">${p.name}</td>
+          <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${p.modalities.join(", ")}</td>
+          <td class="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap">${fmtNum(p.minCellsPerUnit)}–${fmtNum(p.maxCellsPerUnit)} / ${p.unitLabel}</td>
+          <td class="py-2.5 px-3 font-mono tabular-nums whitespace-nowrap">${Math.round(p.recoveryRate * 100)}%</td>
+          <td class="py-2.5 px-3 whitespace-nowrap">${p.prepDays}d (~${p.handsOnHours}h active)</td>
+          <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${p.pricing[state.pricingTier].note}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Export CSV
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const headers = ["Provider", "Product", "Units", "Config", "Target_Cells", "Input_Cells_Needed", "Recovery_Pct", "Est_Doublet_Pct", "Prep_Cost", "Seq_Cost", "Extra_QC_Dissoc_Cost", "Total_Cost", "Cost_Per_Cell", "Est_Days", "Hands_On_Hours", "Confidence"];
+      const rows = lastEligible.map(r => [
+        `"${r.product.provider}"`, `"${r.product.name}"`, r.units, `"${r.configNote}"`,
+        state.cells, r.inputCellsTotal, Math.round(r.product.recoveryRate * 100),
+        r.estDoubletPct.toFixed(1), Math.round(r.prepCost), Math.round(r.seqCost),
+        Math.round(r.extraCost), Math.round(r.totalCost), r.costPerCell.toFixed(2),
+        r.totalDays.toFixed(1), r.handsOnTotalHours.toFixed(1), `"${r.product.confidence}"`
+      ].join(","));
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `scrna-estimate-${state.cells}cells.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Copy Markdown Quote
+    document.getElementById("copyMdBtn").addEventListener("click", async () => {
+      const lines = [
+        `### scRNA-Seq Estimate (${fmtNum(state.cells)} recovered cells, ${state.samples} samples, ${fmtNum(state.readsPerCell)} reads/cell, ${SEQUENCERS[state.sequencer].name})`,
+        "",
+        "| Provider | Product | Sizing | Input Cells | Est. Doublets | Total Cost | $/Cell | Est. Time |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+        ...lastEligible.map(r => `| ${r.product.provider} | ${r.product.name} | ${r.units} × ${r.product.unitLabel} | ~${fmtNum(r.inputCellsTotal)} | ~${r.estDoubletPct.toFixed(1)}% | ${fmtMoney(r.totalCost)} | $${r.costPerCell.toFixed(2)} | ${r.totalDays.toFixed(1)}d (${r.handsOnTotalHours.toFixed(1)}h active) |`)
+      ];
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        const btn = document.getElementById("copyMdBtn");
+        const prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = prev; }, 1600);
+      } catch (_) {}
+    });
+
+    // Read URL params if present
+    (function loadParams() {
+      const q = new URLSearchParams(window.location.search);
+      if (q.has("cells")) state.cells = Math.max(500, Math.min(5000000, Number(q.get("cells")) || 40000));
+      if (q.has("samples")) state.samples = Math.max(1, Math.min(384, Number(q.get("samples")) || 4));
+      if (q.has("reads")) state.readsPerCell = Math.max(10000, Math.min(100000, Number(q.get("reads")) || 25000));
+      if (q.has("mod")) state.assayModality = q.get("mod");
+      if (q.has("sp")) state.species = q.get("sp");
+      if (q.has("pres")) state.sampleState = q.get("pres");
+      if (q.has("tier")) state.pricingTier = q.get("tier");
+      if (q.has("seq")) state.sequencer = q.get("seq");
+      if (q.has("mode")) state.executionMode = q.get("mode");
+      if (q.has("dissoc")) state.includeDissociation = q.get("dissoc") === "1";
+      if (q.has("qc")) state.includeQcBioinfo = q.get("qc") !== "0";
+      if (q.has("split")) state.allowSampleSplitting = q.get("split") === "1";
+
+      document.getElementById("cellsInput").value = state.cells;
+      document.getElementById("cellsSlider").value = Math.min(1500000, state.cells);
+      document.getElementById("samplesInput").value = state.samples;
+      document.getElementById("samplesSlider").value = Math.min(96, state.samples);
+      document.getElementById("readsSlider").value = state.readsPerCell;
+      document.getElementById("assayModality").value = state.assayModality;
+      document.getElementById("species").value = state.species;
+      document.getElementById("sampleState").value = state.sampleState;
+      document.getElementById("pricingTier").value = state.pricingTier;
+      document.getElementById("sequencer").value = state.sequencer;
+      document.getElementById("executionMode").value = state.executionMode;
+      document.getElementById("includeDissociation").checked = state.includeDissociation;
+      document.getElementById("includeQcBioinfo").checked = state.includeQcBioinfo;
+      document.getElementById("allowSampleSplitting").checked = state.allowSampleSplitting;
+    })();
+
+    const cellsSlider = document.getElementById("cellsSlider");
+    const cellsInput = document.getElementById("cellsInput");
+    const samplesSlider = document.getElementById("samplesSlider");
+    const samplesInput = document.getElementById("samplesInput");
+
+    cellsSlider.addEventListener("input", (e) => {
+      state.cells = Number(e.target.value);
+      cellsInput.value = state.cells;
+      render();
+    });
+    cellsInput.addEventListener("input", (e) => {
+      const val = Math.max(500, Math.min(5000000, Number(e.target.value) || 500));
+      state.cells = val;
+      cellsSlider.value = Math.min(1500000, val);
+      render();
+    });
+    samplesSlider.addEventListener("input", (e) => {
+      state.samples = Number(e.target.value);
+      samplesInput.value = state.samples;
+      render();
+    });
+    samplesInput.addEventListener("input", (e) => {
+      const val = Math.max(1, Math.min(384, Number(e.target.value) || 1));
+      state.samples = val;
+      samplesSlider.value = Math.min(96, val);
+      render();
+    });
+
+    ["readsSlider", "assayModality", "species", "sampleState", "pricingTier", "sequencer", "executionMode"].forEach(id => {
+      document.getElementById(id).addEventListener("input", (e) => {
+        state[id === "readsSlider" ? "readsPerCell" : id] = id === "readsSlider" ? Number(e.target.value) : e.target.value;
+        render();
+      });
+    });
+
+    ["includeDissociation", "includeQcBioinfo", "allowSampleSplitting"].forEach(id => {
+      document.getElementById(id).addEventListener("change", (e) => {
+        state[id] = e.target.checked;
+        render();
+      });
+    });
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [c, s] = btn.dataset.preset.split(",").map(Number);
+        state.cells = c;
+        state.samples = s;
+        cellsInput.value = c;
+        cellsSlider.value = Math.min(1500000, c);
+        samplesInput.value = s;
+        samplesSlider.value = Math.min(96, s);
+        render();
+      });
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          const active = b.dataset.tab === state.activeTab;
+          b.classList.toggle("border-[var(--primary)]", active);
+          b.classList.toggle("text-[var(--foreground)]", active);
+          b.classList.toggle("border-transparent", !active);
+          b.classList.toggle("text-[var(--muted-foreground)]", !active);
+        });
+        ["recommendations", "timeline", "catalog"].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== state.activeTab);
+        });
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>
